@@ -148,6 +148,37 @@ class UniverseRepository:
             except Exception:
                 pass
 
+            # Récupération automatique des dividendes estimés Reuters (2027, 2028, 2029)
+            try:
+                query_div = """
+                    SELECT asset_id, fiscal_year, amount
+                    FROM dividend
+                    WHERE period = 'FY'
+                      AND status = 'ESTIMATED'
+                      AND data_source = 'reuters_consensus'
+                      AND fiscal_year IN (2027, 2028, 2029)
+                """
+                df_divs = pd.read_sql(query_div, conn)
+                if not df_divs.empty:
+                    df_divs['amount'] = pd.to_numeric(df_divs['amount'], errors='coerce')
+                    df_divs_pivot = (
+                        df_divs.pivot_table(
+                            index='asset_id',
+                            columns='fiscal_year',
+                            values='amount',
+                            aggfunc='last'
+                        )
+                        .rename(columns={
+                            2027: 'div_2027_amount',
+                            2028: 'div_2028_amount',
+                            2029: 'div_2029_amount',
+                        })
+                        .reset_index()
+                    )
+                    df = df.merge(df_divs_pivot, on='asset_id', how='left')
+            except Exception:
+                pass
+
             self.assets_df = df
             return df
 
@@ -296,6 +327,7 @@ class ScreenerEngine:
         'vol_1y': 'Vol 1A (%)',
         'implied_vol': 'Vol Impli 11/11 PUT DEC26',
         'put_price_5y_60': 'Put 5A 60% (%)',
+        'div_2027_yield': 'Div. Est. 2027 (%)',
         'max_dd_1y': 'Max DD 1A (%)',
         'dist_sma50': 'Écart SMA 50 (%)',
         'dist_sma200': 'Écart SMA 200 (%)'
@@ -363,6 +395,16 @@ class ScreenerEngine:
         })
 
         merged = pd.merge(assets_df, metrics_df, on='asset_id', how='left')
+
+        # Calcul du rendement de dividende estimé 2027 (%) à partir du dernier cours réel
+        if 'div_2027_amount' in merged.columns:
+            div_amt = pd.to_numeric(merged['div_2027_amount'], errors='coerce')
+            px = pd.to_numeric(merged['last_price'], errors='coerce')
+            valid_div = div_amt.notna() & (div_amt >= 0) & px.notna() & (px > 0)
+            merged['div_2027_yield'] = np.where(valid_div, (div_amt / px) * 100.0, np.nan)
+        else:
+            merged['div_2027_yield'] = np.nan
+
         return merged
 
 

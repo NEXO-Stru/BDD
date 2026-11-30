@@ -52,9 +52,11 @@ def get_db_asset_defaults(asset_id, repo, assets_df, prices_pivot):
         raw_v = float(info['vol_3y'])
         vol = raw_v / 100.0 if raw_v > 1.0 else raw_v
 
-    # 3. Rendement de dividende naturel réinvesti
+    # 3. Dividende annuel (priorité au dividende estimé 2027 en base, sinon dividend_yield)
     div_yield = 0.035
-    if pd.notna(info.get('dividend_yield')) and float(info.get('dividend_yield', 0)) > 0:
+    if pd.notna(info.get('div_2027_amount')) and float(info.get('div_2027_amount', -1)) >= 0 and s0 > 0:
+        div_yield = float(info['div_2027_amount']) / float(s0)
+    elif pd.notna(info.get('dividend_yield')) and float(info.get('dividend_yield', 0)) > 0:
         raw_div = float(info['dividend_yield'])
         div_yield = raw_div / 100.0 if raw_div > 1.0 else raw_div
 
@@ -231,8 +233,8 @@ def render_stress_tests_view(repo, assets_df, prices_pivot):
                                 dec_amount_final = dec_val
                                 div_yield_final = 0.0
                             else:  # Price Return
-                                def_div = float(db_params['div_yield'] * 100.0) if db_params['div_yield'] > 0 else 3.5
-                                div_val = st.number_input(f"Dividende Annuel Réinvesti Non Perçu (%)", value=def_div, step=0.25, format="%.2f", key=f"prc_div_{i}_{asset_id}")
+                                def_div = float(db_params['div_yield'] * 100.0)
+                                div_val = st.number_input(f"Dividende (%)", value=def_div, step=0.25, format="%.2f", key=f"prc_div_{i}_{asset_id}")
                                 dec_type_final = "PRICE_RETURN"
                                 dec_amount_final = 0.0
                                 div_yield_final = div_val / 100.0
@@ -263,7 +265,7 @@ def render_stress_tests_view(repo, assets_df, prices_pivot):
                                 dec_amount_final = dec_val
                                 div_yield_final = 0.0
                             else:  # Price Return
-                                div_val = st.number_input(f"Dividende Annuel Réinvesti Non Perçu (%)", value=3.5, step=0.25, format="%.2f", key=f"prc_cust_div_{i}")
+                                div_val = st.number_input(f"Dividende (%)", value=3.5, step=0.25, format="%.2f", key=f"prc_cust_div_{i}")
                                 dec_type_final = "PRICE_RETURN"
                                 dec_amount_final = 0.0
                                 div_yield_final = div_val / 100.0
@@ -568,7 +570,7 @@ def render_stress_tests_view(repo, assets_df, prices_pivot):
                         with c3:
                             vol = st.number_input(f"Volatilité Annuelle (%)", value=float(db_params['vol'] * 100.0), step=1.0, format="%.2f", key=f"st_vol_{i}_{asset_id}")
                         with c4:
-                            yi = st.number_input(f"Dividende Réinvesti (%)", value=float(db_params['div_yield'] * 100.0), step=0.25, format="%.2f", key=f"st_yi_{i}_{asset_id}")
+                            yi = st.number_input(f"Dividende (%)", value=float(db_params['div_yield'] * 100.0), step=0.25, format="%.2f", key=f"st_yi_{i}_{asset_id}")
 
                         if db_params.get('is_implied_vol'):
                             dt_note = f" au {db_params['impl_date']}" if db_params.get('impl_date') else ""
@@ -596,7 +598,7 @@ def render_stress_tests_view(repo, assets_df, prices_pivot):
                         with c3:
                             vol = st.number_input(f"Volatilité Annuelle (%)", value=18.0 if i == 0 else 20.0, step=1.0, format="%.1f", key=f"st_cust_vol_{i}")
                         with c4:
-                            yi = st.number_input(f"Dividende Réinvesti (%)", value=3.0 if i == 0 else 3.5, step=0.25, format="%.2f", key=f"st_cust_yi_{i}")
+                            yi = st.number_input(f"Dividende (%)", value=3.0 if i == 0 else 3.5, step=0.25, format="%.2f", key=f"st_cust_yi_{i}")
 
                         nom_final = nom_input
 
@@ -646,7 +648,7 @@ def render_stress_tests_view(repo, assets_df, prices_pivot):
                         "Spot Initial S0": f"{d['index'].niveau_initial:.2f} pts",
                         "Décrément Annuel": f"{d['index'].decrement_annuel:.2f} {dec_unit_str}",
                         "Volatilité": f"{d['index'].vol*100:.1f} %",
-                        "Dividende Réinvesti": f"{d['index'].dividend_yield*100:.2f} %",
+                        "Dividende": f"{d['index'].dividend_yield*100:.2f} %",
                         "Niveau Moyen 1 An": f"{d['moy_1an_dec']:.1f} pts ({d['moy_1an_dec_pct']:+.1f}%) [vs {d['moy_1an_pr']:.1f} pts | {d['moy_1an_pr_pct']:+.1f}% PR]",
                     }
                     if d.get("has_5ans", True):
@@ -679,6 +681,4 @@ def render_stress_tests_view(repo, assets_df, prices_pivot):
                 st.caption("Distribution de l'écart (Dec - PR) / S0 à maturité bornée entre les centiles P1 et P99.")
                 fig_multi_disp = moteur.plot_multi_dispersion_ecarts(results_multi, scenario_krach)
                 st.plotly_chart(fig_multi_disp, use_container_width=True, config={'displayModeBar': False})
-
-
 

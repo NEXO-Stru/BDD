@@ -351,6 +351,7 @@ if selected_nav == "Univers d'Investissement":
         vol_col_name: st.column_config.NumberColumn(format="%.2f %%"),
         put_col_name: st.column_config.NumberColumn(format="%.2f %%"),
         "Put 5A 60% (%)": st.column_config.NumberColumn(format="%.2f %%"),
+        "Div. Est. 2027 (%)": st.column_config.NumberColumn(format="%.2f %%"),
         "Max DD 1A (%)": st.column_config.NumberColumn(format="%.2f %%"),
         "Écart SMA 50 (%)": st.column_config.NumberColumn(format="%.2f %%"),
         "Écart SMA 200 (%)": st.column_config.NumberColumn(format="%.2f %%")
@@ -528,12 +529,39 @@ elif selected_nav == "Fiche Détaillée Actif":
             
             div_val_pct = f"{float(div_2025)*100:.2f}%".replace('.', ',') if pd.notna(div_2025) and div_2025 is not None else "N/A"
             date_str = current_date.strftime('%d/%m/%Y') if (current_date is not None and pd.notna(current_date)) else "N/A"
+            ref_price_num = None
             if has_prices and pd.notna(current_price):
-                curr_price_str = f"{current_price:.2f}".replace('.', ',') + " pts"
+                ref_price_num = float(current_price)
+                curr_price_str = f"{ref_price_num:.2f}".replace('.', ',') + " pts"
             elif pd.notna(asset_info.get('last_price')) and float(asset_info['last_price']) > 0:
-                curr_price_str = f"{float(asset_info['last_price']):.2f}".replace('.', ',') + " pts"
+                ref_price_num = float(asset_info['last_price'])
+                curr_price_str = f"{ref_price_num:.2f}".replace('.', ',') + " pts"
             else:
                 curr_price_str = "N/A"
+
+            curr_ccy = str(asset_info.get('currency', '')).strip()
+            if curr_ccy in ('nan', 'None'):
+                curr_ccy = ""
+            ccy_suffix = f" {curr_ccy}" if curr_ccy else ""
+
+            def _fmt_div_cell(yr):
+                raw_amt = asset_info.get(f'div_{yr}_amount')
+                if pd.isna(raw_amt) or raw_amt is None:
+                    return None, "N/A", "N/A"
+                amt_val = float(raw_amt)
+                amt_str = f"{amt_val:.2f}{ccy_suffix}".replace('.', ',')
+                if ref_price_num and ref_price_num > 0:
+                    yld_val = (amt_val / ref_price_num) * 100.0
+                    yld_str = f"{yld_val:.2f}%".replace('.', ',')
+                    full_str = f"{yld_str} ({amt_str})"
+                else:
+                    yld_str = "N/A"
+                    full_str = amt_str
+                return amt_val, full_str, (amt_str, yld_str)
+
+            div27_amt, div27_full_str, div27_pair = _fmt_div_cell(2027)
+            div28_amt, _, div28_pair = _fmt_div_cell(2028)
+            div29_amt, _, div29_pair = _fmt_div_cell(2029)
             
             impl_val = asset_info.get('implied_vol')
             impl_mat = asset_info.get('implied_vol_mat', 'DEC26')
@@ -565,11 +593,15 @@ elif selected_nav == "Fiche Détaillée Actif":
                         f"<td style='background-color:#f4f5f7; color:black; padding:10px; text-align:center; font-weight:bold; border: 1px solid white;'>{impl_str}</td></tr>\n"
                     )
             else:
+                if div27_amt is not None:
+                    div_lbl_single, div_val_single = "Dividende estimé 2027", div27_full_str
+                else:
+                    div_lbl_single, div_val_single = "Taux de dividende 2025", div_val_pct
                 table_rows = (
-                    f"<tr><td style='background-color:#143F6A; color:white; padding:10px; font-weight:bold; border: 1px solid white;'>Niveau de l'indice au {date_str}</td>"
+                    f"<tr><td style='background-color:#143F6A; color:white; padding:10px; font-weight:bold; border: 1px solid white;'>Niveau de l'actif au {date_str}</td>"
                     f"<td style='background-color:#e6e9ed; color:black; padding:10px; text-align:center; font-weight:bold; border: 1px solid white;'>{curr_price_str}</td></tr>\n"
-                    f"<tr><td style='background-color:#143F6A; color:white; padding:10px; font-weight:bold; border: 1px solid white;'>Taux de dividende 2025</td>"
-                    f"<td style='background-color:#f4f5f7; color:black; padding:10px; text-align:center; font-weight:bold; border: 1px solid white;'>{div_val_pct}</td></tr>\n"
+                    f"<tr><td style='background-color:#143F6A; color:white; padding:10px; font-weight:bold; border: 1px solid white;'>{div_lbl_single}</td>"
+                    f"<td style='background-color:#f4f5f7; color:black; padding:10px; text-align:center; font-weight:bold; border: 1px solid white;'>{div_val_single}</td></tr>\n"
                 )
                 if pd.notna(impl_val) and float(impl_val) > 0:
                     impl_str = f"{float(impl_val):.2f}%".replace('.', ',')
@@ -579,10 +611,38 @@ elif selected_nav == "Fiche Détaillée Actif":
                     )
                 
             st.markdown(f"""
-<table style="width:100%; font-family:sans-serif; font-size:13px; margin-bottom: 25px; border-collapse: collapse; border: none;">
+<table style="width:100%; font-family:sans-serif; font-size:13px; margin-bottom: 20px; border-collapse: collapse; border: none;">
 {table_rows}
 </table>
             """, unsafe_allow_html=True)
+
+            if any(x is not None for x in (div27_amt, div28_amt, div29_amt)):
+                p27 = div27_pair if div27_amt is not None else ("N/A", "N/A")
+                p28 = div28_pair if div28_amt is not None else ("N/A", "N/A")
+                p29 = div29_pair if div29_amt is not None else ("N/A", "N/A")
+                st.markdown(f"""
+<table style="width:100%; font-family:sans-serif; font-size:12px; text-align:center; margin-bottom: 20px; border-collapse: collapse; border: none;">
+    <tr><th colspan="4" style="background-color:#143F6A; color:white; padding:7px; border: 1px solid white;">Dividendes Estimés (Consensus Reuters)</th></tr>
+    <tr>
+        <td style="background-color:#22578A; color:white; padding:6px; border: 1px solid white; width: 25%;"></td>
+        <td style="background-color:#22578A; color:white; padding:6px; border: 1px solid white; width: 25%; font-weight:bold;">2027</td>
+        <td style="background-color:#22578A; color:white; padding:6px; border: 1px solid white; width: 25%; font-weight:bold;">2028</td>
+        <td style="background-color:#22578A; color:white; padding:6px; border: 1px solid white; width: 25%; font-weight:bold;">2029</td>
+    </tr>
+    <tr>
+        <td style="background-color:#e6e9ed; color:black; padding:7px; font-weight:bold; border: 1px solid white;">Montant</td>
+        <td style="background-color:#e6e9ed; color:black; padding:7px; font-weight:bold; border: 1px solid white;">{p27[0]}</td>
+        <td style="background-color:#e6e9ed; color:black; padding:7px; font-weight:bold; border: 1px solid white;">{p28[0]}</td>
+        <td style="background-color:#e6e9ed; color:black; padding:7px; font-weight:bold; border: 1px solid white;">{p29[0]}</td>
+    </tr>
+    <tr>
+        <td style="background-color:#f4f5f7; color:black; padding:7px; font-weight:bold; border: 1px solid white;">Rendement</td>
+        <td style="background-color:#f4f5f7; color:black; padding:7px; font-weight:bold; border: 1px solid white;">{p27[1]}</td>
+        <td style="background-color:#f4f5f7; color:black; padding:7px; font-weight:bold; border: 1px solid white;">{p28[1]}</td>
+        <td style="background-color:#f4f5f7; color:black; padding:7px; font-weight:bold; border: 1px solid white;">{p29[1]}</td>
+    </tr>
+</table>
+                """, unsafe_allow_html=True)
             
             # Tableau officiel des Scores NEXO (conservé tel quel, pas de badges)
             vol_disp = f"{note_vol:.2f}/5" if (note_vol != "N/A" and pd.notna(note_vol)) else "N/A"
@@ -843,7 +903,7 @@ elif selected_nav == "Fiche Détaillée Actif":
                 left_data_list.append([f"Taux de décrément au {date_str}", f"{dec_val_pct}"])
                 left_data_list.append(["Taux de dividende 2025 avec effet de réinvestissement", f"{div_val_pct}"])
             else:
-                left_data_list.append(["Taux de dividende 2025", f"{div_val_pct}"])
+                left_data_list.append([div_lbl_single, f"{div_val_single}"])
                 
             nexo_data_list = [
                 (vol_disp, color_vol),
