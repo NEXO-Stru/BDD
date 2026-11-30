@@ -166,7 +166,14 @@ def render_stress_tests_view(repo, assets_df, prices_pivot):
                 st.caption(f"Coupon annualisé équivalent : **{coupon_periode * obs_par_an:.2f}% p.a.**")
 
             with col_p3:
-                non_call_period_mois = st.number_input("Période de Non-Call (mois)", value=12, min_value=0, step=1, key="prc_non_call")
+                non_call_period_mois = st.number_input(
+                    "Période de Non-Call (mois)",
+                    value=11,
+                    min_value=0,
+                    step=1,
+                    help="11 mois = les 11 premiers mois sont non rappelables (1ère observation au 12e mois).",
+                    key="prc_non_call"
+                )
                 if type_produit == "Phoenix":
                     barriere_coupon_pct = st.number_input("Barrière de Coupon (%)", value=70.0, step=5.0, key="prc_b_coup") / 100.0
                     avec_memoire = st.checkbox("Effet Mémoire des Coupons", value=True, key="prc_memoire")
@@ -175,30 +182,30 @@ def render_stress_tests_view(repo, assets_df, prices_pivot):
                     avec_memoire = True
 
         # ---------------------------------------------------------------------
-        # 3. CONFIGURATION DES INDICES À VALORISER
+        # 3. CONFIGURATION DES SOUS-JACENTS À VALORISER
         # ---------------------------------------------------------------------
-        with st.expander("3. Configuration des Indices à Valoriser", expanded=True):
-            nb_indices = st.number_input("Nombre d'indices à valoriser", min_value=1, max_value=3, value=1, step=1, key="prc_nb_indices")
+        with st.expander("3. Configuration des Sous-Jacents à Valoriser", expanded=True):
+            nb_indices = st.number_input("Nombre de sous-jacents", min_value=1, max_value=3, value=1, step=1, key="prc_nb_indices")
 
             asset_options = dict(zip(assets_df['display_name'], assets_df['asset_id']))
             sorted_asset_names = sorted(asset_options.keys())
 
             liste_indices_pricing = []
-            tabs_indices_prc = st.tabs([f"Indice {i+1}" for i in range(int(nb_indices))])
+            tabs_indices_prc = st.tabs([f"Sous-jacent {i+1}" for i in range(int(nb_indices))])
 
             for i, tab in enumerate(tabs_indices_prc):
                 with tab:
-                    # 1. Type d'indice D'ABORD (comme spécifié)
+                    # 1. Type de sous-jacent D'ABORD (comme spécifié)
                     idx_type_label = st.radio(
-                        f"Type d'indice {i+1} :",
+                        f"Type de sous-jacent {i+1} :",
                         ["Décrément en Points", "Décrément en Pourcentage", "Price Return"],
                         horizontal=True,
                         key=f"prc_type_{i}"
                     )
 
-                    # 2. Origine de l'indice
+                    # 2. Origine du sous-jacent
                     source_choice = st.radio(
-                        f"Origine de l'indice {i+1} :",
+                        f"Origine du sous-jacent {i+1} :",
                         ["Base de Données", "Synthétique / Sur-mesure"],
                         horizontal=True,
                         key=f"prc_orig_{i}"
@@ -206,7 +213,7 @@ def render_stress_tests_view(repo, assets_df, prices_pivot):
 
                     if source_choice == "Base de Données":
                         selected_asset_name = st.selectbox(
-                            f"Rechercher un actif dans la base (Indice {i+1}) :",
+                            f"Rechercher un actif dans la base (Sous-jacent {i+1}) :",
                             options=sorted_asset_names,
                             index=0 if i == 0 else min(i, len(sorted_asset_names) - 1),
                             key=f"prc_db_select_{i}"
@@ -218,7 +225,7 @@ def render_stress_tests_view(repo, assets_df, prices_pivot):
                         with c1:
                             s0 = st.number_input(f"Niveau Initial S0 (pts)", value=float(db_params['s0']), step=10.0, format="%.2f", key=f"prc_s0_{i}_{asset_id}")
                         with c2:
-                            vol = st.number_input(f"Volatilité Annuelle (%)", value=float(db_params['vol'] * 100.0), step=1.0, format="%.2f", key=f"prc_vol_{i}_{asset_id}")
+                            vol = st.number_input(f"Volatilité annualisée (%)", value=float(db_params['vol'] * 100.0), step=1.0, format="%.2f", key=f"prc_vol_{i}_{asset_id}")
                         with c3:
                             if idx_type_label == "Décrément en Points":
                                 def_dec_pts = float(db_params['dec_val']) if (db_params['dec_type'] == "POINTS" and db_params['dec_val'] > 0) else 50.0
@@ -246,13 +253,13 @@ def render_stress_tests_view(repo, assets_df, prices_pivot):
                         nom_final = db_params['nom']
                     else:
                         nom_def = f"{idx_type_label} Synthétique" if i == 0 else f"{idx_type_label} {i+1}"
-                        nom_input = st.text_input(f"Nom de l'indice synthétique {i+1} :", value=nom_def, key=f"prc_cust_name_{i}")
+                        nom_input = st.text_input(f"Nom du sous-jacent synthétique {i+1} :", value=nom_def, key=f"prc_cust_name_{i}")
 
                         c1, c2, c3 = st.columns(3)
                         with c1:
                             s0 = st.number_input(f"Niveau Initial S0 (pts)", value=1000.0, step=100.0, format="%.1f", key=f"prc_cust_s0_{i}")
                         with c2:
-                            vol = st.number_input(f"Volatilité Annuelle (%)", value=18.0 if i == 0 else 20.0, step=1.0, format="%.1f", key=f"prc_cust_vol_{i}")
+                            vol = st.number_input(f"Volatilité annualisée (%)", value=18.0 if i == 0 else 20.0, step=1.0, format="%.1f", key=f"prc_cust_vol_{i}")
                         with c3:
                             if idx_type_label == "Décrément en Points":
                                 dec_val = st.number_input(f"Décrément Annuel (pts)", value=50.0, step=5.0, format="%.2f", key=f"prc_cust_dec_pts_{i}")
@@ -568,7 +575,7 @@ def render_stress_tests_view(repo, assets_df, prices_pivot):
                                 dec = st.number_input(f"Décrément ({dec_unit})", value=float(def_dec_val), step=step_dec, format="%.2f", key=f"st_dec_{i}_{asset_id}_{dec_unit}")
                             dec_type_final = "PERCENT" if dec_unit == "%" else "POINTS"
                         with c3:
-                            vol = st.number_input(f"Volatilité Annuelle (%)", value=float(db_params['vol'] * 100.0), step=1.0, format="%.2f", key=f"st_vol_{i}_{asset_id}")
+                            vol = st.number_input(f"Volatilité annualisée (%)", value=float(db_params['vol'] * 100.0), step=1.0, format="%.2f", key=f"st_vol_{i}_{asset_id}")
                         with c4:
                             yi = st.number_input(f"Dividende (%)", value=float(db_params['div_yield'] * 100.0), step=0.25, format="%.2f", key=f"st_yi_{i}_{asset_id}")
 
@@ -596,7 +603,7 @@ def render_stress_tests_view(repo, assets_df, prices_pivot):
                                 dec = st.number_input(f"Décrément ({dec_unit})", value=float(def_val), step=step_dec, format="%.2f", key=f"st_cust_dec_{i}_{dec_unit}")
                             dec_type_final = "PERCENT" if dec_unit == "%" else "POINTS"
                         with c3:
-                            vol = st.number_input(f"Volatilité Annuelle (%)", value=18.0 if i == 0 else 20.0, step=1.0, format="%.1f", key=f"st_cust_vol_{i}")
+                            vol = st.number_input(f"Volatilité annualisée (%)", value=18.0 if i == 0 else 20.0, step=1.0, format="%.1f", key=f"st_cust_vol_{i}")
                         with c4:
                             yi = st.number_input(f"Dividende (%)", value=3.0 if i == 0 else 3.5, step=0.25, format="%.2f", key=f"st_cust_yi_{i}")
 

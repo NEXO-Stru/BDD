@@ -231,7 +231,7 @@ def _resoudre_tri_vectorise(cf_matrix: np.ndarray, capitals: np.ndarray, exit_ti
 
 class AutocallProduct:
     """Modélise le produit structuré et ses règles de marché (classe de base)."""
-    def __init__(self, barriere_rappel=1000.0, niveau_pdi=500.0, non_call_period_mois=12, 
+    def __init__(self, barriere_rappel=1000.0, niveau_pdi=500.0, non_call_period_mois=11, 
                  frequence_obs_mois=3, degressivite=0.0, plancher_rappel=None, coupon_periode=2.0, ref_s0=None):
         self.barriere_rappel = float(barriere_rappel)
         self.niveau_pdi = float(niveau_pdi)
@@ -276,7 +276,7 @@ class AutocallProduct:
         nb_obs_deg = 0
         for k, t in enumerate(dates_obs_jours):
             annee = t / float(jours_par_an)
-            is_eligible = (t >= non_call_jours)
+            is_eligible = (t > non_call_jours)
             if is_eligible:
                 barr = max(plancher_pts, self.barriere_rappel - (nb_obs_deg * baisse_pts))
                 nb_obs_deg += 1
@@ -403,7 +403,7 @@ class AthenaProduct(AutocallProduct):
     Le coupon n'est versé qu'au moment du rappel anticipé (effet mémoire automatique).
     Aucun flux intermédiaire n'est détaché en cours de vie.
     """
-    def __init__(self, barriere_rappel=1000.0, niveau_pdi=500.0, non_call_period_mois=12, 
+    def __init__(self, barriere_rappel=1000.0, niveau_pdi=500.0, non_call_period_mois=11, 
                  frequence_obs_mois=3, degressivite=0.0, plancher_rappel=None, coupon_periode=2.0, ref_s0=None):
         super().__init__(
             barriere_rappel=barriere_rappel,
@@ -438,7 +438,7 @@ class PhoenixProduct(AutocallProduct):
     Chaque coupon est actualisé à sa propre date de versement.
     """
     def __init__(self, barriere_rappel=1000.0, barriere_coupon=700.0, niveau_pdi=500.0, 
-                 non_call_period_mois=12, frequence_obs_mois=3, degressivite=0.0, plancher_rappel=None,
+                 non_call_period_mois=11, frequence_obs_mois=3, degressivite=0.0, plancher_rappel=None,
                  coupon_periode=2.0, avec_memoire=True, ref_s0=None):
         super().__init__(
             barriere_rappel=barriere_rappel,
@@ -996,7 +996,7 @@ class SimulationEngine:
             nb_observations_passees = 0
             
             for t in range(1, scenario.total_jours + 1):
-                if (t % jours_entre_observations == 0) and (t >= jours_par_mois * product.non_call_period_mois):
+                if (t % jours_entre_observations == 0) and (t > jours_par_mois * product.non_call_period_mois):
                     annee = t / scenario.jours_par_an
                     
                     # Fin de la marche actuelle
@@ -1762,7 +1762,7 @@ class SimulationEngine:
         for idx_i, nom_idx in enumerate(indices_noms):
             m = re.search(r'\(([^)]+)\)$', nom_idx.strip())
             ticker_short = m.group(1) if m else ((nom_idx[:25] + '...') if len(nom_idx) > 25 else nom_idx)
-            short_noms.append(f"Indice {idx_i + 1} : {ticker_short}")
+            short_noms.append(f"Sous-jacent {idx_i + 1} : {ticker_short}")
 
         taux_autocall = [results[k]["pct_rappel"] for k in indices_noms]
         remb_pair = [results[k].get("pct_remb_pair", 0.0) for k in indices_noms]
@@ -1774,16 +1774,16 @@ class SimulationEngine:
         fig = make_subplots(
             rows=1, cols=2,
             subplot_titles=[
-                "<b>1. Probabilités d'Issues du Produit (%)</b>",
-                "<b>2. Rendement Espéré - TRA (%)</b>"
+                "<b>1. Probabilités d'Issues</b>",
+                "<b>2. Rendement Espéré - TRA</b>"
             ],
             horizontal_spacing=0.14
         )
 
-        # --- SOUS-GRAPHIQUE 1 : ISSUES ET RISQUES (0 - 100%) ---
+        # --- SOUS-GRAPHIQUE 1 : ISSUES ET RISQUES ---
         fig.add_trace(go.Bar(
             x=short_noms, y=taux_autocall,
-            name="Autocall Anticipé (%)",
+            name="Autocall Anticipé",
             marker_color="#16a34a",
             text=[f"{v:.1f}%" for v in taux_autocall],
             textposition="auto",
@@ -1792,26 +1792,26 @@ class SimulationEngine:
 
         fig.add_trace(go.Bar(
             x=short_noms, y=remb_pair,
-            name="Remboursement au Pair (100%)",
+            name="Capital protégé 100%",
             marker_color="#64748b",
             text=[f"{v:.1f}%" for v in remb_pair],
             textposition="auto",
-            hovertemplate="<b>%{x}</b><br>Remb. Pair: <b>%{y:.1f}%</b><extra></extra>"
+            hovertemplate="<b>%{x}</b><br>Capital protégé 100%: <b>%{y:.1f}%</b><extra></extra>"
         ), row=1, col=1)
 
         fig.add_trace(go.Bar(
             x=short_noms, y=taux_pdi,
-            name="Risque de Perte PDI (%)",
+            name="Risque de Perte PDI",
             marker_color="#dc2626",
             text=[f"{v:.1f}%" for v in taux_pdi],
             textposition="auto",
             hovertemplate="<b>%{x}</b><br>Perte PDI: <b>%{y:.1f}%</b><extra></extra>"
         ), row=1, col=1)
 
-        # --- SOUS-GRAPHIQUE 2 : RENDEMENT TRA (%) ---
+        # --- SOUS-GRAPHIQUE 2 : RENDEMENT TRA ---
         fig.add_trace(go.Bar(
             x=short_noms, y=tri_moyens,
-            name="TRA Moyen (%)",
+            name="TRA Moyen",
             marker_color="#0284c7",
             text=[f"{v:.2f}%" for v in tri_moyens],
             textposition="auto",
@@ -1820,7 +1820,7 @@ class SimulationEngine:
 
         fig.add_trace(go.Bar(
             x=short_noms, y=tri_medians,
-            name="TRA Médian (%)",
+            name="TRA Médian",
             marker_color="#4f46e5",
             text=[f"{v:.2f}%" for v in tri_medians],
             textposition="auto",
@@ -1880,7 +1880,7 @@ class SimulationEngine:
             y_pcts = [recalls_par_annee[y] for y in range(1, annees_total + 1)]
             
             # Sorties à maturité
-            x_labels.append("Maturité : Au Pair (100%)")
+            x_labels.append("Maturité : Capital protégé 100%")
             y_pcts.append(data.get("pct_remb_pair", 0.0))
             
             x_labels.append("Maturité : Perte PDI")
@@ -1933,7 +1933,7 @@ class SimulationEngine:
             
             fig.add_trace(go.Histogram(
                 x=tri_sub,
-                name=f"{ticker_short} (TRA Moy: {m_tri:.2f}%)",
+                name=f"{ticker_short} - TRA {m_tri:.2f}%",
                 marker_color=color,
                 opacity=0.55,
                 nbinsx=60,
@@ -1945,7 +1945,7 @@ class SimulationEngine:
                 annotation_position="top right"
             )
             
-        fig.add_vline(x=0.0, line_dash="dash", line_color="#475569", line_width=1.5, annotation_text="TRA 0% (Remb. 100%)")
+        fig.add_vline(x=0.0, line_dash="dash", line_color="#475569", line_width=1.5, annotation_text="TRA 0% - Capital protégé 100%")
         fig.update_layout(
             barmode='overlay',
             title="<b>Distribution Comparée du TRA</b>",
@@ -1983,7 +1983,7 @@ class SimulationEngine:
             
             fig.add_trace(go.Histogram(
                 x=fv_sub,
-                name=f"{ticker_short} (FV Moy: {m_fv:.1f}%)",
+                name=f"{ticker_short} - FV {m_fv:.1f}%",
                 marker_color=color,
                 opacity=0.55,
                 nbinsx=60,
@@ -1995,10 +1995,10 @@ class SimulationEngine:
                 annotation_position="top right"
             )
             
-        fig.add_vline(x=100.0, line_dash="dash", line_color="#475569", line_width=1.5, annotation_text="Nominal (100%)")
+        fig.add_vline(x=100.0, line_dash="dash", line_color="#475569", line_width=1.5, annotation_text="Nominal 100%")
         fig.update_layout(
             barmode='overlay',
-            title="<b>Distribution Comparée de la Fair Value (Payoffs Actualisés)</b>",
+            title="<b>Distribution Comparée de la Fair Value</b>",
             xaxis_title="<b>Fair Value (% du nominal)</b>",
             yaxis_title="<b>Proportion des Trajectoires (%)</b>",
             template="plotly_white",
@@ -2037,7 +2037,7 @@ class SimulationEngine:
         # Si plus de 24 dates distinctes (ex: mensuelle), agrégation par semestre pour lisibilité
         if len(all_t_sorted) > 24:
             semestres = sorted(list(set([max(0.5, round(np.ceil(t * 2.0) / 2.0, 2)) for t in all_t_sorted])))
-            x_labels = [f"{s:.1f} an" if s <= 1.0 else (f"{s:.1f} ans (Maturité)" if s >= t_max - 0.1 else f"{s:.1f} ans") for s in semestres]
+            x_labels = [f"{s:.1f} an" if s <= 1.0 else (f"{s:.1f} ans - Maturité" if s >= t_max - 0.1 else f"{s:.1f} ans") for s in semestres]
             for idx_i, (nom_idx, data) in enumerate(results.items()):
                 color = palette[idx_i % len(palette)]
                 durees = data["metrics"]["duree_effective"]
@@ -2051,14 +2051,14 @@ class SimulationEngine:
                 dur_moy = data["duration"]
                 fig.add_trace(go.Bar(
                     x=x_labels, y=freqs,
-                    name=f"{ticker_short} (Duration : {dur_moy:.2f} ans)",
+                    name=f"{ticker_short} - Durée {dur_moy:.2f} ans",
                     marker_color=color,
                     text=[f"{v:.1f}%" if v >= 1.0 else "" for v in freqs],
                     textposition="auto",
                     hovertemplate=f"<b>%{{x}}</b><br>{ticker_short}: <b>%{{y:.1f}}%</b><extra></extra>"
                 ))
         else:
-            x_labels = [f"{t:.2f} ans" if t < t_max - 1e-4 else f"{t:.2f} ans (Maturité)" for t in all_t_sorted]
+            x_labels = [f"{t:.2f} ans" if t < t_max - 1e-4 else f"{t:.2f} ans - Maturité" for t in all_t_sorted]
             for idx_i, (nom_idx, data) in enumerate(results.items()):
                 color = palette[idx_i % len(palette)]
                 durees = data["metrics"]["duree_effective"]
@@ -2069,7 +2069,7 @@ class SimulationEngine:
                 dur_moy = data["duration"]
                 fig.add_trace(go.Bar(
                     x=x_labels, y=freqs,
-                    name=f"{ticker_short} (Duration : {dur_moy:.2f} ans)",
+                    name=f"{ticker_short} - Durée {dur_moy:.2f} ans",
                     marker_color=color,
                     text=[f"{v:.1f}%" if v >= 1.0 else "" for v in freqs],
                     textposition="auto",
@@ -2078,8 +2078,8 @@ class SimulationEngine:
                 
         fig.update_layout(
             barmode='group',
-            title="<b>Distribution des Durées de Vie Effectives (Horizons de Sortie)</b>",
-            xaxis_title="<b>Date / Horizon de Sortie (années)</b>",
+            title="<b>Distribution des Durées de Vie Effectives</b>",
+            xaxis_title="<b>Date de Sortie en années</b>",
             yaxis_title="<b>Proportion des Trajectoires (%)</b>",
             template="plotly_white",
             legend=dict(
@@ -2142,13 +2142,13 @@ class SimulationEngine:
         
         # Barrière PDI
         fig.add_hline(y=pdi_pct, line_dash="dash", line_color="#dc2626", line_width=2.0,
-                      annotation_text=f"PDI ({pdi_pct:.0f}%)", annotation_position="bottom right")
+                      annotation_text=f"PDI {pdi_pct:.0f}%", annotation_position="bottom right")
         
         # Barrière Coupon (si Phoenix)
         if hasattr(product, 'barriere_coupon') and product.barriere_coupon is not None:
             coupon_pct = (product.barriere_coupon / ref_s0) * 100.0
             fig.add_hline(y=coupon_pct, line_dash="dot", line_color="#16a34a", line_width=1.8,
-                          annotation_text=f"Barrière Coupon ({coupon_pct:.0f}%)", annotation_position="top left")
+                          annotation_text=f"Barrière Coupon {coupon_pct:.0f}%", annotation_position="top left")
         
         # Barrière de Rappel (avec dégressivité en escalier et plancher)
         schedule = product.get_barrieres_schedule(total_jours, jours_par_an)
@@ -2169,14 +2169,14 @@ class SimulationEngine:
         fig.add_trace(go.Scatter(
             x=x_barr, y=y_barr, mode='lines',
             line=dict(color="#7c3aed", width=2.2, dash='dashdot'),
-            name=f"Barrière Rappel ({rappel_pct:.0f}%)",
+            name=f"Barrière Rappel {rappel_pct:.0f}%",
             showlegend=True
         ))
         
         fig.update_layout(
             title="<b>Trajectoires Médianes des Indices face aux Barrières du Produit</b>",
-            xaxis_title="<b>Horizon Temporel (Années)</b>",
-            yaxis_title="<b>Niveau (% du Spot Initial)</b>",
+            xaxis_title="<b>Horizon Temporel en années</b>",
+            yaxis_title="<b>Niveau en % du Spot Initial</b>",
             template="plotly_white",
             legend=dict(
                 orientation="h",
@@ -2204,7 +2204,7 @@ class SimulationEngine:
         for idx_i, nom_idx in enumerate(indices_noms):
             m = re.search(r'\(([^)]+)\)$', nom_idx.strip())
             ticker_short = m.group(1) if m else ((nom_idx[:25] + '...') if len(nom_idx) > 25 else nom_idx)
-            short_noms.append(f"Indice {idx_i + 1} : {ticker_short}")
+            short_noms.append(f"Sous-jacent {idx_i + 1} : {ticker_short}")
         
         fig = go.Figure()
         fig.add_trace(go.Bar(
@@ -2320,4 +2320,3 @@ if __name__ == "__main__":
     if bin_stats:
         fig_binned = moteur.plot_binned_averages(bin_stats)
         fig_binned.show()
-
