@@ -105,7 +105,7 @@ class DecrementIndex:
     def simulate(self, scenario: MarketScenario, nb_trajectoires, Z_chocs):
         is_percent = (self.decrement_type == "PERCENT")
         if is_percent:
-            d_rate = (self.decrement_annuel / 100.0) if self.decrement_annuel > 1.0 else self.decrement_annuel
+            d_rate = float(self.decrement_annuel) / 100.0
         else:
             d_points = self.decrement_annuel / scenario.jours_par_an
 
@@ -163,7 +163,7 @@ class DecrementIndex:
         trajectoires[:, 0] = self.niveau_initial
         
         if dec_type == "PERCENT":
-            d_rate = (self.decrement_annuel / 100.0) if self.decrement_annuel > 1.0 else self.decrement_annuel
+            d_rate = float(self.decrement_annuel) / 100.0
             drift_dec = r_rf - d_rate - 0.5 * vol_val**2
             chocs_cum = np.cumsum(vol_val * np.sqrt(dt) * Z_chocs, axis=1)
             t_steps = np.arange(1, total_jours + 1)
@@ -204,7 +204,7 @@ def _resoudre_tri_vectorise(cf_matrix: np.ndarray, capitals: np.ndarray, exit_ti
     r = np.where(total_cash > 0, (total_cash) ** (1.0 / safe_exits) - 1.0, -1.0)
     r = np.clip(r, -0.99, 1.5)
     
-    for _ in range(8):
+    for _ in range(15):
         one_plus_r = np.maximum(0.01, 1.0 + r)
         val = -1.0
         der = 0.0
@@ -660,23 +660,42 @@ class SimulationEngine:
             # 5. Calcul des KPIs financiers
             tri_array = metrics["tri_annualise"]
             valeurs_finales = trajectoires[:, -1]
+            nb_trajectoires_tot = int(len(valeurs_finales))
             
-            # PDI
+            # PDI & Perte en capital conditionnelle (%)
             sous_pdi = (~est_rappele) & (valeurs_finales < prod_idx.niveau_pdi)
+            nb_pdi = int(np.sum(sous_pdi))
             pct_pdi = float(np.mean(sous_pdi) * 100.0)
-            perte_moy_pdi = float(1.0 - (np.mean(valeurs_finales[sous_pdi]) / s0)) * 100.0 if np.any(sous_pdi) else 0.0
+            perte_array = np.maximum(0.0, (1.0 - (valeurs_finales[sous_pdi] / s0)) * 100.0) if nb_pdi > 0 else np.array([], dtype=float)
+            perte_moy_pdi = float(np.mean(perte_array)) if nb_pdi > 0 else 0.0
+            perte_min = float(np.min(perte_array)) if nb_pdi > 0 else None
+            perte_median = float(np.median(perte_array)) if nb_pdi > 0 else None
+            perte_max = float(np.max(perte_array)) if nb_pdi > 0 else None
             
-            # Autocall & Duration
+            # Autocall, Duration & Fair Value (% du nominal)
             pct_rappel = float(np.mean(est_rappele) * 100.0)
             duration = float(np.mean(metrics["duree_effective"]))
-            moy_payoff = float(np.mean(payoffs) * 100.0)
+            fv_array = payoffs * 100.0
+            moy_payoff = float(np.mean(fv_array))
+            fv_min = float(np.min(fv_array))
+            fv_median = float(np.median(fv_array))
+            fv_max = float(np.max(fv_array))
             
-            # TRI
-            tri_moyen = float(np.mean(tri_array) * 100.0)
-            tri_median = float(np.median(tri_array) * 100.0)
-            tri_p10 = float(np.percentile(tri_array, 10) * 100.0)
-            tri_p90 = float(np.percentile(tri_array, 90) * 100.0)
+            # TRA (%)
+            tri_pct = tri_array * 100.0
+            tri_moyen = float(np.mean(tri_pct))
+            tri_median = float(np.median(tri_pct))
+            tri_min = float(np.min(tri_pct))
+            tri_max = float(np.max(tri_pct))
+            tri_p10 = float(np.percentile(tri_pct, 10))
+            tri_p90 = float(np.percentile(tri_pct, 90))
             pct_tri_positif = float(np.mean(tri_array > 0.0) * 100.0)
+
+            # Niveaux à maturité (% du Spot Initial)
+            val_fin_pct = (valeurs_finales / s0) * 100.0
+            spot_final_p10 = float(np.percentile(val_fin_pct, 10))
+            spot_final_med = float(np.median(val_fin_pct))
+            spot_final_p90 = float(np.percentile(val_fin_pct, 90))
             
             # Sorties par date (Waterfall)
             sorties_obs = []
@@ -687,6 +706,7 @@ class SimulationEngine:
                 sorties_obs.append({
                     "obs_num": obs_k,
                     "annee": item["annee"],
+                    "eligible": item["eligible"],
                     "barriere_pct": item["barriere_pct"],
                     "pct_rappel": pct_obs
                 })
@@ -703,16 +723,30 @@ class SimulationEngine:
                 "payoffs": payoffs,
                 "metrics": metrics,
                 "tri_array": tri_array,
+                "perte_array": perte_array,
+                "nb_trajectoires": nb_trajectoires_tot,
+                "nb_pdi": nb_pdi,
                 "pct_rappel": pct_rappel,
                 "duration": duration,
                 "moy_payoff": moy_payoff,
+                "fv_min": fv_min,
+                "fv_median": fv_median,
+                "fv_max": fv_max,
                 "pct_pdi": pct_pdi,
                 "perte_moy_pdi": perte_moy_pdi,
+                "perte_min": perte_min,
+                "perte_median": perte_median,
+                "perte_max": perte_max,
                 "tri_moyen": tri_moyen,
                 "tri_median": tri_median,
+                "tri_min": tri_min,
+                "tri_max": tri_max,
                 "tri_p10": tri_p10,
                 "tri_p90": tri_p90,
                 "pct_tri_positif": pct_tri_positif,
+                "spot_final_p10": spot_final_p10,
+                "spot_final_med": spot_final_med,
+                "spot_final_p90": spot_final_p90,
                 "pct_remb_pair": pct_remb_pair,
                 "sorties_obs": sorties_obs,
                 "schedule": schedule,
@@ -1801,11 +1835,11 @@ class SimulationEngine:
 
         fig.add_trace(go.Bar(
             x=short_noms, y=taux_pdi,
-            name="Risque de Perte PDI",
+            name="% de Perte (PDI)",
             marker_color="#dc2626",
             text=[f"{v:.1f}%" for v in taux_pdi],
             textposition="auto",
-            hovertemplate="<b>%{x}</b><br>Perte PDI: <b>%{y:.1f}%</b><extra></extra>"
+            hovertemplate="<b>%{x}</b><br>% de Perte PDI: <b>%{y:.1f}%</b><extra></extra>"
         ), row=1, col=1)
 
         # --- SOUS-GRAPHIQUE 2 : RENDEMENT TRA ---
@@ -1847,254 +1881,263 @@ class SimulationEngine:
         )
         return fig
 
-    def plot_pricing_waterfall(self, results: dict, product: AutocallProduct):
-        """Graphique à barres comparant la distribution des sorties agrégées par Année."""
+    @staticmethod
+    def _short_ticker(nom_idx: str, max_len: int = 20) -> str:
+        import re
+        m = re.search(r'\(([^)]+)\)$', nom_idx.strip())
+        if m:
+            return m.group(1)
+        return (nom_idx[:max_len] + '...') if len(nom_idx) > max_len else nom_idx
+
+    @staticmethod
+    def _apply_pricing_layout(fig, title: str, x_title: str, y_title: str, barmode: str = 'group', bottom: int = 85, tickangle: int = 0):
+        fig.update_layout(
+            barmode=barmode,
+            title=title,
+            xaxis_title=x_title,
+            yaxis_title=y_title,
+            template="plotly_white",
+            legend=dict(
+                orientation="h",
+                yanchor="top",
+                y=-0.22 if bottom >= 90 else -0.20,
+                xanchor="center",
+                x=0.5,
+                bgcolor="rgba(255,255,255,0.9)",
+                bordercolor="#e2e8f0",
+                borderwidth=1
+            ),
+            margin=dict(l=50, r=40, t=60, b=bottom)
+        )
+        if tickangle != 0:
+            fig.update_xaxes(tickangle=tickangle)
+        return fig
+
+    @staticmethod
+    def get_observation_exit_breakdown(results: dict) -> dict:
+        """Construit les lignes de sortie par observation (regroupées par mois si quotidien) + issues à maturité."""
+        if not results:
+            return {"first_obs": None, "is_daily_grouped": False, "rows": []}
+
+        first_data = next(iter(results.values()))
+        schedule = first_data.get("schedule", [])
+        eligible_items = [it for it in schedule if it.get("eligible")]
+        first_obs = (
+            {"obs_num": eligible_items[0]["obs_num"], "annee": float(eligible_items[0]["annee"])}
+            if eligible_items else None
+        )
+        is_daily_grouped = len(eligible_items) > 130
+
+        buckets = []
+        if is_daily_grouped:
+            by_month = {}
+            for it in eligible_items:
+                m_idx = max(1, int(np.ceil(it["annee"] * 12.0 - 1e-5)))
+                by_month.setdefault(m_idx, []).append(it)
+            for m_idx in sorted(by_month.keys()):
+                items_m = by_month[m_idx]
+                buckets.append({
+                    "label": f"Mois {m_idx} ({items_m[-1]['annee']:.2f}a)",
+                    "obs_label": f"Mois {m_idx} (Obs {items_m[0]['obs_num']}-{items_m[-1]['obs_num']})",
+                    "annee": float(items_m[-1]["annee"]),
+                    "barriere_pct": float(items_m[-1]["barriere_pct"]),
+                    "obs_nums": [it["obs_num"] for it in items_m],
+                })
+        else:
+            for it in eligible_items:
+                buckets.append({
+                    "label": f"Obs {it['obs_num']} ({it['annee']:.2f}a)",
+                    "obs_label": f"Obs {it['obs_num']}",
+                    "annee": float(it["annee"]),
+                    "barriere_pct": float(it["barriere_pct"]),
+                    "obs_nums": [it["obs_num"]],
+                })
+
+        pct_maps = {
+            nom_idx: {it["obs_num"]: float(it["pct_rappel"]) for it in data.get("sorties_obs", [])}
+            for nom_idx, data in results.items()
+        }
+
+        rows = []
+        for b in buckets:
+            rows.append({
+                "kind": "obs",
+                "label": b["label"],
+                "obs_label": b["obs_label"],
+                "annee": b["annee"],
+                "barriere_pct": b["barriere_pct"],
+                "pcts_by_idx": {
+                    nom_idx: sum(pct_maps[nom_idx].get(k, 0.0) for k in b["obs_nums"])
+                    for nom_idx in results
+                },
+            })
+
+        annees_tot = float(schedule[-1]["annee"]) if schedule else 1.0
+        prod = first_data.get("product")
+        pdi_pct = (prod.niveau_pdi / prod.ref_s0 * 100.0) if (prod and prod.ref_s0 > 0) else None
+        rows.append({
+            "kind": "maturity",
+            "label": "Maturité : Capital protégé 100%",
+            "obs_label": "Maturité — Capital protégé 100%",
+            "annee": annees_tot,
+            "barriere_pct": pdi_pct,
+            "pcts_by_idx": {nom_idx: float(data.get("pct_remb_pair", 0.0)) for nom_idx, data in results.items()},
+        })
+        rows.append({
+            "kind": "maturity",
+            "label": "Maturité : Perte PDI",
+            "obs_label": "Maturité — Perte en capital (PDI)",
+            "annee": annees_tot,
+            "barriere_pct": pdi_pct,
+            "pcts_by_idx": {nom_idx: float(data.get("pct_pdi", 0.0)) for nom_idx, data in results.items()},
+        })
+
+        return {"first_obs": first_obs, "is_daily_grouped": is_daily_grouped, "rows": rows}
+
+    def plot_pricing_waterfall(self, results: dict, product: AutocallProduct = None):
+        """Graphique à barres comparant la distribution des sorties par observation et les issues à maturité."""
         palette = ['#2563eb', '#dc2626', '#16a34a', '#9333ea', '#ea580c']
         fig = go.Figure()
-        
-        for idx_i, (nom_idx, data) in enumerate(results.items()):
+
+        breakdown = self.get_observation_exit_breakdown(results)
+        rows = breakdown["rows"]
+        x_labels = [r["label"] for r in rows]
+        min_text_pct = 2.0 if len(x_labels) > 30 else 1.0
+
+        for idx_i, nom_idx in enumerate(results.keys()):
             color = palette[idx_i % len(palette)]
-            schedule = data["schedule"]
-            est_rappele = data["est_rappele"]
-            obs_rappel = data["obs_de_rappel"]
-            total_traj = len(est_rappele)
-            
-            # Détermination de l'horizon total en années
-            annees_total = int(max(item["annee"] for item in schedule)) if len(schedule) > 0 else 1
-            recalls_par_annee = {y: 0.0 for y in range(1, annees_total + 1)}
-            
-            # Constatations de rappel agrégées par année entière
-            for item in schedule:
-                if not item["eligible"]:
-                    continue
-                obs_k = item["obs_num"]
-                annee_val = item["annee"]
-                annee_idx = max(1, int(np.ceil(annee_val - 1e-5)))
-                pct = np.sum(est_rappele & (obs_rappel == obs_k)) / total_traj * 100.0
-                if annee_idx in recalls_par_annee:
-                    recalls_par_annee[annee_idx] += pct
-                else:
-                    recalls_par_annee[annee_idx] = pct
-                    
-            x_labels = [f"Rappel An {y}" for y in range(1, annees_total + 1)]
-            y_pcts = [recalls_par_annee[y] for y in range(1, annees_total + 1)]
-            
-            # Sorties à maturité
-            x_labels.append("Maturité : Capital protégé 100%")
-            y_pcts.append(data.get("pct_remb_pair", 0.0))
-            
-            x_labels.append("Maturité : Perte PDI")
-            y_pcts.append(data.get("pct_pdi", 0.0))
-            
+            y_pcts = [r["pcts_by_idx"].get(nom_idx, 0.0) for r in rows]
             fig.add_trace(go.Bar(
-                x=x_labels, y=y_pcts,
+                x=x_labels,
+                y=y_pcts,
                 name=nom_idx,
                 marker_color=color,
-                text=[f"{v:.1f}%" if v >= 1.0 else "" for v in y_pcts],
+                text=[f"{v:.1f}%" if v >= min_text_pct else "" for v in y_pcts],
                 textposition="auto",
-                hovertemplate="<b>%{x}</b><br>" + nom_idx + ": <b>%{y:.1f}%</b><extra></extra>"
+                hovertemplate="<b>%{x}</b><br>" + nom_idx + ": <b>%{y:.2f}%</b><extra></extra>"
             ))
-            
-        fig.update_layout(
+
+        title = "<b>Distribution des Sorties par Date d'Observation</b>"
+        if breakdown["is_daily_grouped"]:
+            title += " <span style='font-size:12px;color:#64748b'>(mode quotidien regroupé par mois)</span>"
+        return self._apply_pricing_layout(
+            fig,
+            title=title,
+            x_title="<b>Date d'Observation et Mode de Sortie</b>",
+            y_title="<b>Fréquence (%)</b>",
             barmode='group',
-            title="<b>Distribution des Scénarios de Sortie par Année</b>",
-            xaxis_title="<b>Horizon et Mode de Sortie</b>",
-            yaxis_title="<b>Fréquence (%)</b>",
-            template="plotly_white",
-            legend=dict(
-                orientation="h",
-                yanchor="top",
-                y=-0.22,
-                xanchor="center",
-                x=0.5,
-                bgcolor="rgba(255,255,255,0.9)",
-                bordercolor="#e2e8f0",
-                borderwidth=1
-            ),
-            margin=dict(l=50, r=40, t=60, b=90)
+            bottom=110 if len(x_labels) > 12 else 90,
+            tickangle=-45 if len(x_labels) > 12 else 0
         )
-        return fig
+
+    def _plot_pricing_histogram(self, results: dict, values_fn, mean_fn, legend_fn, vline_fn,
+                                title: str, x_title: str, y_title: str, nbinsx: int = 60,
+                                ref_line: tuple = None, empty_msg: str = None):
+        """Construit un histogramme comparatif superposé entre sous-jacents avec moyenne et repère."""
+        palette = ['#2563eb', '#dc2626', '#16a34a', '#9333ea', '#ea580c']
+        fig = go.Figure()
+        traces_added = 0
+
+        for idx_i, (nom_idx, data) in enumerate(results.items()):
+            vals = values_fn(data)
+            if vals is None or len(vals) == 0:
+                continue
+            traces_added += 1
+            color = palette[idx_i % len(palette)]
+            ticker_short = self._short_ticker(nom_idx)
+            mean_val = float(mean_fn(data, vals))
+
+            fig.add_trace(go.Histogram(
+                x=vals,
+                name=legend_fn(ticker_short, mean_val, data),
+                marker_color=color,
+                opacity=0.55,
+                nbinsx=nbinsx,
+                histnorm='percent'
+            ))
+            fig.add_vline(
+                x=mean_val, line_dash="dot", line_color=color, line_width=2,
+                annotation_text=vline_fn(ticker_short, mean_val),
+                annotation_position="top right"
+            )
+
+        if ref_line is not None:
+            ref_x, ref_text = ref_line
+            fig.add_vline(x=ref_x, line_dash="dash", line_color="#475569", line_width=1.5, annotation_text=ref_text)
+
+        if traces_added == 0 and empty_msg:
+            fig.add_annotation(
+                x=50.0, y=50.0, text=empty_msg, showarrow=False,
+                font=dict(size=14, color="#475569")
+            )
+            fig.update_xaxes(range=[0, 100])
+            fig.update_yaxes(range=[0, 100])
+
+        return self._apply_pricing_layout(fig, title=title, x_title=x_title, y_title=y_title, barmode='overlay', bottom=80)
 
     def plot_pricing_distribution_tri(self, results: dict):
-        """Histogramme de distribution des Rendements (TRA) pour chaque indice."""
-        import re
-        palette = ['#2563eb', '#dc2626', '#16a34a', '#9333ea', '#ea580c']
-        fig = go.Figure()
-        
-        for idx_i, (nom_idx, data) in enumerate(results.items()):
-            color = palette[idx_i % len(palette)]
+        """Histogramme de distribution des Rendements (TRA) pour chaque sous-jacent."""
+        def _vals(data):
             tri_vals = data["tri_array"] * 100.0
-            # Bornage de sécurité pour affichage propre
-            tri_sub = np.clip(tri_vals, -50.0, 30.0)
-            
-            m = re.search(r'\(([^)]+)\)$', nom_idx.strip())
-            ticker_short = m.group(1) if m else ((nom_idx[:20] + '...') if len(nom_idx) > 20 else nom_idx)
-            m_tri = data["tri_moyen"]
-            
-            fig.add_trace(go.Histogram(
-                x=tri_sub,
-                name=f"{ticker_short} - TRA {m_tri:.2f}%",
-                marker_color=color,
-                opacity=0.55,
-                nbinsx=60,
-                histnorm='percent'
-            ))
-            fig.add_vline(
-                x=m_tri, line_dash="dot", line_color=color, line_width=2,
-                annotation_text=f"Moy {ticker_short}: {m_tri:.2f}%",
-                annotation_position="top right"
-            )
-            
-        fig.add_vline(x=0.0, line_dash="dash", line_color="#475569", line_width=1.5, annotation_text="TRA 0% - Capital protégé 100%")
-        fig.update_layout(
-            barmode='overlay',
+            low = min(-50.0, max(-100.0, float(np.percentile(tri_vals, 0.5)) - 2.0))
+            high = max(30.0, min(100.0, float(np.max(tri_vals)) + 2.0))
+            return np.clip(tri_vals, low, high)
+
+        return self._plot_pricing_histogram(
+            results,
+            values_fn=_vals,
+            mean_fn=lambda data, _v: data["tri_moyen"],
+            legend_fn=lambda t, m, _d: f"{t} - TRA Moy. {m:.2f}%",
+            vline_fn=lambda t, m: f"Moy {t}: {m:.2f}%",
             title="<b>Distribution Comparée du TRA</b>",
-            xaxis_title="<b>TRA (%)</b>",
-            yaxis_title="<b>Proportion des Trajectoires (%)</b>",
-            template="plotly_white",
-            legend=dict(
-                orientation="h",
-                yanchor="top",
-                y=-0.20,
-                xanchor="center",
-                x=0.5,
-                bgcolor="rgba(255,255,255,0.9)",
-                bordercolor="#e2e8f0",
-                borderwidth=1
-            ),
-            margin=dict(l=50, r=40, t=60, b=80)
+            x_title="<b>TRA (%)</b>",
+            y_title="<b>Proportion des Trajectoires (%)</b>",
+            nbinsx=60,
+            ref_line=(0.0, "TRA 0% - Capital protégé 100%")
         )
-        return fig
 
     def plot_pricing_distribution_fair_value(self, results: dict):
-        """Histogramme de distribution de la Fair Value (Payoff actualisé % du nominal) pour chaque indice."""
-        import re
-        palette = ['#2563eb', '#dc2626', '#16a34a', '#9333ea', '#ea580c']
-        fig = go.Figure()
-        
-        for idx_i, (nom_idx, data) in enumerate(results.items()):
-            color = palette[idx_i % len(palette)]
+        """Histogramme de distribution de la Fair Value (Payoff actualisé % du nominal) pour chaque sous-jacent."""
+        def _vals(data):
             fv_vals = data["payoffs"] * 100.0
-            fv_sub = np.clip(fv_vals, 0.0, 200.0)
-            
-            m = re.search(r'\(([^)]+)\)$', nom_idx.strip())
-            ticker_short = m.group(1) if m else ((nom_idx[:20] + '...') if len(nom_idx) > 20 else nom_idx)
-            m_fv = data["moy_payoff"]
-            
-            fig.add_trace(go.Histogram(
-                x=fv_sub,
-                name=f"{ticker_short} - FV {m_fv:.1f}%",
-                marker_color=color,
-                opacity=0.55,
-                nbinsx=60,
-                histnorm='percent'
-            ))
-            fig.add_vline(
-                x=m_fv, line_dash="dot", line_color=color, line_width=2,
-                annotation_text=f"FV {ticker_short}: {m_fv:.1f}%",
-                annotation_position="top right"
-            )
-            
-        fig.add_vline(x=100.0, line_dash="dash", line_color="#475569", line_width=1.5, annotation_text="Nominal 100%")
-        fig.update_layout(
-            barmode='overlay',
-            title="<b>Distribution Comparée de la Fair Value</b>",
-            xaxis_title="<b>Fair Value (% du nominal)</b>",
-            yaxis_title="<b>Proportion des Trajectoires (%)</b>",
-            template="plotly_white",
-            legend=dict(
-                orientation="h",
-                yanchor="top",
-                y=-0.20,
-                xanchor="center",
-                x=0.5,
-                bgcolor="rgba(255,255,255,0.9)",
-                bordercolor="#e2e8f0",
-                borderwidth=1
-            ),
-            margin=dict(l=50, r=40, t=60, b=80)
-        )
-        return fig
+            high = max(200.0, float(np.max(fv_vals)) + 5.0)
+            return np.clip(fv_vals, 0.0, high)
 
-    def plot_pricing_distribution_durations(self, results: dict, product: AutocallProduct = None):
-        """Diagramme en barres de la distribution discrète des Durées de vie effectives (Horizons de sortie)."""
-        import re
-        palette = ['#2563eb', '#dc2626', '#16a34a', '#9333ea', '#ea580c']
-        fig = go.Figure()
-        
-        all_exit_times = set()
-        for nom_idx, data in results.items():
-            durees = data["metrics"]["duree_effective"]
-            unique_t = np.unique(np.round(durees, 2))
-            all_exit_times.update(unique_t.tolist())
-            
-        all_t_sorted = sorted(list(all_exit_times))
-        if not all_t_sorted:
-            all_t_sorted = [1.0]
-            
-        t_max = all_t_sorted[-1]
-        
-        # Si plus de 24 dates distinctes (ex: mensuelle), agrégation par semestre pour lisibilité
-        if len(all_t_sorted) > 24:
-            semestres = sorted(list(set([max(0.5, round(np.ceil(t * 2.0) / 2.0, 2)) for t in all_t_sorted])))
-            x_labels = [f"{s:.1f} an" if s <= 1.0 else (f"{s:.1f} ans - Maturité" if s >= t_max - 0.1 else f"{s:.1f} ans") for s in semestres]
-            for idx_i, (nom_idx, data) in enumerate(results.items()):
-                color = palette[idx_i % len(palette)]
-                durees = data["metrics"]["duree_effective"]
-                total_n = len(durees)
-                m = re.search(r'\(([^)]+)\)$', nom_idx.strip())
-                ticker_short = m.group(1) if m else ((nom_idx[:20] + '...') if len(nom_idx) > 20 else nom_idx)
-                freqs = []
-                for s in semestres:
-                    mask = (durees <= s + 1e-4) & (durees > s - 0.5 + 1e-4) if s > 0.5 else (durees <= s + 1e-4)
-                    freqs.append(np.sum(mask) / total_n * 100.0)
-                dur_moy = data["duration"]
-                fig.add_trace(go.Bar(
-                    x=x_labels, y=freqs,
-                    name=f"{ticker_short} - Durée {dur_moy:.2f} ans",
-                    marker_color=color,
-                    text=[f"{v:.1f}%" if v >= 1.0 else "" for v in freqs],
-                    textposition="auto",
-                    hovertemplate=f"<b>%{{x}}</b><br>{ticker_short}: <b>%{{y:.1f}}%</b><extra></extra>"
-                ))
-        else:
-            x_labels = [f"{t:.2f} ans" if t < t_max - 1e-4 else f"{t:.2f} ans - Maturité" for t in all_t_sorted]
-            for idx_i, (nom_idx, data) in enumerate(results.items()):
-                color = palette[idx_i % len(palette)]
-                durees = data["metrics"]["duree_effective"]
-                total_n = len(durees)
-                m = re.search(r'\(([^)]+)\)$', nom_idx.strip())
-                ticker_short = m.group(1) if m else ((nom_idx[:20] + '...') if len(nom_idx) > 20 else nom_idx)
-                freqs = [np.sum(np.isclose(durees, t, atol=0.03)) / total_n * 100.0 for t in all_t_sorted]
-                dur_moy = data["duration"]
-                fig.add_trace(go.Bar(
-                    x=x_labels, y=freqs,
-                    name=f"{ticker_short} - Durée {dur_moy:.2f} ans",
-                    marker_color=color,
-                    text=[f"{v:.1f}%" if v >= 1.0 else "" for v in freqs],
-                    textposition="auto",
-                    hovertemplate=f"<b>%{{x}}</b><br>{ticker_short}: <b>%{{y:.1f}}%</b><extra></extra>"
-                ))
-                
-        fig.update_layout(
-            barmode='group',
-            title="<b>Distribution des Durées de Vie Effectives</b>",
-            xaxis_title="<b>Date de Sortie en années</b>",
-            yaxis_title="<b>Proportion des Trajectoires (%)</b>",
-            template="plotly_white",
-            legend=dict(
-                orientation="h",
-                yanchor="top",
-                y=-0.22,
-                xanchor="center",
-                x=0.5,
-                bgcolor="rgba(255,255,255,0.9)",
-                bordercolor="#e2e8f0",
-                borderwidth=1
-            ),
-            margin=dict(l=50, r=40, t=60, b=90)
+        return self._plot_pricing_histogram(
+            results,
+            values_fn=_vals,
+            mean_fn=lambda data, _v: data["moy_payoff"],
+            legend_fn=lambda t, m, _d: f"{t} - FV Moy. {m:.2f}%",
+            vline_fn=lambda t, m: f"Moy {t}: {m:.2f}%",
+            title="<b>Distribution Comparée de la Fair Value</b>",
+            x_title="<b>Fair Value (% du nominal)</b>",
+            y_title="<b>Proportion des Trajectoires (%)</b>",
+            nbinsx=60,
+            ref_line=(100.0, "Nominal 100%")
         )
-        return fig
+
+    def plot_pricing_distribution_perte(self, results: dict, product: AutocallProduct = None):
+        """Histogramme de distribution de la Perte en Capital (% du nominal) sur les scénarios sous PDI."""
+        ref_line = None
+        first_prod = product or (next(iter(results.values())).get("product") if results else None)
+        if first_prod is not None and getattr(first_prod, "ref_s0", 0) > 0:
+            pdi_pct = (first_prod.niveau_pdi / first_prod.ref_s0) * 100.0
+            seuil_perte = max(0.0, 100.0 - pdi_pct)
+            ref_line = (seuil_perte, f"Seuil PDI ({seuil_perte:.0f}% perte)")
+
+        return self._plot_pricing_histogram(
+            results,
+            values_fn=lambda data: data.get("perte_array", np.array([], dtype=float)),
+            mean_fn=lambda data, _v: data.get("perte_moy_pdi", 0.0),
+            legend_fn=lambda t, m, d: f"{t} - Perte Moy. {m:.1f}% (prob. {d['pct_pdi']:.2f}%)",
+            vline_fn=lambda t, m: f"Moy {t}: {m:.1f}%",
+            title="<b>Distribution de la Perte en Capital (scénarios sous PDI)</b>",
+            x_title="<b>Perte en Capital à Maturité (% du nominal)</b>",
+            y_title="<b>Proportion des Scénarios en Perte (%)</b>",
+            nbinsx=50,
+            ref_line=ref_line,
+            empty_msg="Aucune perte en capital observée (0,00 % sous PDI)"
+        )
 
     def plot_pricing_trajectoires_avec_barrieres(self, results: dict, product: AutocallProduct, annees: int):
         """Affiche les trajectoires médianes et fuseaux P10-P90 des indices face aux barrières du produit."""
@@ -2174,7 +2217,7 @@ class SimulationEngine:
         ))
         
         fig.update_layout(
-            title="<b>Trajectoires Médianes des Indices face aux Barrières du Produit</b>",
+            title="<b>Trajectoires Médianes des Sous-jacents face aux Barrières du Produit</b>",
             xaxis_title="<b>Horizon Temporel en années</b>",
             yaxis_title="<b>Niveau en % du Spot Initial</b>",
             template="plotly_white",

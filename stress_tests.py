@@ -352,36 +352,29 @@ def render_stress_tests_view(repo, assets_df, prices_pivot):
 
                 for nom_idx, d in results_pricing.items():
                     st.markdown(f"<div style='font-weight: 600; font-size: 1.05rem; margin-top: 10px; margin-bottom: 8px; color: #0f172a;'>{nom_idx}</div>", unsafe_allow_html=True)
-                    if type_produit == "Phoenix":
-                        c1, c2, c3, c4, c5 = st.columns(5)
-                        with c1:
-                            st.markdown(_render_kpi_card("Taux d'Autocall", f"{d['pct_rappel']:.1f} %", "Rappel anticipé"), unsafe_allow_html=True)
-                        with c2:
-                            st.markdown(_render_kpi_card("TRA", f"{d['tri_moyen']:.2f} %", f"Médian {d['tri_median']:.2f}%"), unsafe_allow_html=True)
-                        with c3:
-                            st.markdown(_render_kpi_card("Duration", f"{d['duration']:.2f} ans", "Durée effective"), unsafe_allow_html=True)
-                        with c4:
-                            st.markdown(_render_kpi_card("Risque PDI", f"{d['pct_pdi']:.2f} %", f"Perte moy. {d['perte_moy_pdi']:.1f}%"), unsafe_allow_html=True)
-                        with c5:
+                    perte_sub = f"Perte moy. {d['perte_moy_pdi']:.1f}%" if d.get("nb_pdi", 0) > 0 else "Aucune perte PDI"
+                    c1, c2, c3, c4, c5 = st.columns(5)
+                    with c1:
+                        st.markdown(_render_kpi_card("Taux d'Autocall", f"{d['pct_rappel']:.1f} %", "Rappel anticipé"), unsafe_allow_html=True)
+                    with c2:
+                        st.markdown(_render_kpi_card("TRA Moyen", f"{d['tri_moyen']:.2f} %", f"Médian {d['tri_median']:.2f}%"), unsafe_allow_html=True)
+                    with c3:
+                        st.markdown(_render_kpi_card("Duration", f"{d['duration']:.2f} ans", "Durée effective"), unsafe_allow_html=True)
+                    with c4:
+                        st.markdown(_render_kpi_card("% de Perte (PDI)", f"{d['pct_pdi']:.2f} %", perte_sub), unsafe_allow_html=True)
+                    with c5:
+                        if type_produit == "Phoenix":
                             st.markdown(_render_kpi_card("Coupons Encaissés", f"{d['taux_coupons_encaisses']:.1f} %", f"Mém. activée {d['efficacite_memoire']:.1f}%"), unsafe_allow_html=True)
-                    else:
-                        c1, c2, c3, c4, c5 = st.columns(5)
-                        with c1:
-                            st.markdown(_render_kpi_card("Taux d'Autocall", f"{d['pct_rappel']:.1f} %", "Rappel anticipé"), unsafe_allow_html=True)
-                        with c2:
-                            st.markdown(_render_kpi_card("TRA", f"{d['tri_moyen']:.2f} %", f"Médian {d['tri_median']:.2f}%"), unsafe_allow_html=True)
-                        with c3:
-                            st.markdown(_render_kpi_card("Duration", f"{d['duration']:.2f} ans", "Durée effective"), unsafe_allow_html=True)
-                        with c4:
-                            st.markdown(_render_kpi_card("Risque PDI", f"{d['pct_pdi']:.2f} %", f"Perte moy. {d['perte_moy_pdi']:.1f}%"), unsafe_allow_html=True)
-                        with c5:
+                        else:
                             st.markdown(_render_kpi_card("Fair Value", f"{d['moy_payoff']:.2f} %", f"TRA > 0 : {d['pct_tri_positif']:.1f}%"), unsafe_allow_html=True)
 
-                st.divider()
-
-                # --- 2. TABLEAU COMPARATIF CONSOLIDÉ ---
-                st.markdown("<div class='section-title'>Tableau Comparatif Consolidé</div>", unsafe_allow_html=True)
+                # --- PRÉPARATION DES TABLEAUX DÉTAILLÉS ---
                 data_pricing_table = []
+                data_tra_table = []
+                data_fv_table = []
+                data_perte_table = []
+                data_traj_barr_table = []
+
                 for nom_idx, d in results_pricing.items():
                     dec_type_disp = getattr(d['index'], 'decrement_type', 'POINTS')
                     if dec_type_disp == "POINTS":
@@ -391,90 +384,184 @@ def render_stress_tests_view(repo, assets_df, prices_pivot):
                     else:
                         caract_str = f"Div {d['index'].dividend_yield*100:.2f} %"
 
-                    row = {
-                        "Indice": nom_idx,
+                    perte_moy_str = f"{d['perte_moy_pdi']:.2f} %" if d.get("nb_pdi", 0) > 0 else "—"
+                    row_summary = {
+                        "Sous-jacent": nom_idx,
                         "Type & Paramètre": caract_str,
-                        "Volatilité": f"{d['index'].vol*100:.1f} %",
+                        "Volatilité annualisée": f"{d['index'].vol*100:.1f} %",
                         "Taux d'Autocall": f"{d['pct_rappel']:.1f} %",
                         "TRA Moyen": f"{d['tri_moyen']:.2f} %",
                         "TRA Médian": f"{d['tri_median']:.2f} %",
                         "Duration": f"{d['duration']:.2f} ans",
-                        "Risque PDI": f"{d['pct_pdi']:.2f} %",
-                        "Perte Moyenne si PDI": f"{d['perte_moy_pdi']:.1f} %",
+                        "% de Perte (PDI)": f"{d['pct_pdi']:.2f} %",
+                        "Perte Cap. Moy. si PDI": perte_moy_str,
                         "Fair Value": f"{d['moy_payoff']:.2f} %"
                     }
                     if type_produit == "Phoenix":
-                        row["Coupons Encaissés"] = f"{d['taux_coupons_encaisses']:.1f} %"
-                        row["Efficacité Mémoire"] = f"{d['efficacite_memoire']:.1f} %"
-                    data_pricing_table.append(row)
+                        row_summary["Coupons Encaissés"] = f"{d['taux_coupons_encaisses']:.1f} %"
+                        row_summary["Efficacité Mémoire"] = f"{d['efficacite_memoire']:.1f} %"
+                    data_pricing_table.append(row_summary)
+
+                    data_tra_table.append({
+                        "Sous-jacent": nom_idx,
+                        "TRA Min": f"{d['tri_min']:.2f} %",
+                        "TRA Médian": f"{d['tri_median']:.2f} %",
+                        "TRA Moyen": f"{d['tri_moyen']:.2f} %",
+                        "TRA Max": f"{d['tri_max']:.2f} %",
+                        "Scénarios TRA > 0%": f"{d['pct_tri_positif']:.1f} %"
+                    })
+
+                    data_fv_table.append({
+                        "Sous-jacent": nom_idx,
+                        "Fair Value Min": f"{d['fv_min']:.2f} %",
+                        "Fair Value Médiane": f"{d['fv_median']:.2f} %",
+                        "Fair Value Moyenne": f"{d['moy_payoff']:.2f} %",
+                        "Fair Value Max": f"{d['fv_max']:.2f} %"
+                    })
+
+                    nb_pdi = d.get("nb_pdi", 0)
+                    nb_tot = d.get("nb_trajectoires", int(nb_trajectoires))
+                    data_perte_table.append({
+                        "Sous-jacent": nom_idx,
+                        "% de Perte (Prob. PDI)": f"{d['pct_pdi']:.2f} %",
+                        "Scénarios sous PDI": f"{nb_pdi:,} / {nb_tot:,}".replace(",", " "),
+                        "Perte Min": f"{d['perte_min']:.2f} %" if d.get("perte_min") is not None else "—",
+                        "Perte Médiane": f"{d['perte_median']:.2f} %" if d.get("perte_median") is not None else "—",
+                        "Perte Moyenne": f"{d['perte_moy_pdi']:.2f} %" if nb_pdi > 0 else "—",
+                        "Perte Max": f"{d['perte_max']:.2f} %" if d.get("perte_max") is not None else "—"
+                    })
+
+                    data_traj_barr_table.append({
+                        "Sous-jacent": nom_idx,
+                        "Spot Initial (pts)": f"{d['index'].niveau_initial:.2f}",
+                        "P10 à Maturité (% S0)": f"{d['spot_final_p10']:.1f} %",
+                        "Médiane à Maturité (% S0)": f"{d['spot_final_med']:.1f} %",
+                        "P90 à Maturité (% S0)": f"{d['spot_final_p90']:.1f} %",
+                        "Barrière Rappel Init. (% S0)": f"{barriere_rappel_pct * 100.0:.0f} %",
+                        "Barrière PDI (% S0)": f"{niveau_pdi_pct * 100.0:.0f} %"
+                    })
 
                 df_pricing_summary = pd.DataFrame(data_pricing_table)
-                st.dataframe(df_pricing_summary, use_container_width=True, hide_index=True)
+                df_tra_stats = pd.DataFrame(data_tra_table)
+                df_fv_stats = pd.DataFrame(data_fv_table)
+                df_perte_stats = pd.DataFrame(data_perte_table)
+                df_traj_barr = pd.DataFrame(data_traj_barr_table)
 
+                obs_breakdown = moteur.get_observation_exit_breakdown(results_pricing)
+                idx_col_labels = {}
+                used_obs_cols = set()
+                for idx_i, nom_idx in enumerate(results_pricing.keys()):
+                    base_col = f"{moteur._short_ticker(nom_idx, max_len=28)} (%)"
+                    col_lbl = base_col if base_col not in used_obs_cols else f"{moteur._short_ticker(nom_idx, max_len=24)} #{idx_i + 1} (%)"
+                    used_obs_cols.add(col_lbl)
+                    idx_col_labels[nom_idx] = col_lbl
+
+                obs_table_rows = []
+                for r_obs in obs_breakdown["rows"]:
+                    if r_obs["kind"] == "obs":
+                        barr_str = f"{r_obs['barriere_pct']:.1f} %"
+                    elif r_obs["barriere_pct"] is not None:
+                        prefix_cmp = ">=" if "protégé" in r_obs["obs_label"] else "<"
+                        barr_str = f"{prefix_cmp} PDI ({r_obs['barriere_pct']:.0f}%)"
+                    else:
+                        barr_str = "Maturité"
+
+                    row_obs = {
+                        "Observation": r_obs["obs_label"],
+                        "Horizon (ans)": f"{r_obs['annee']:.2f}",
+                        "Barrière": barr_str
+                    }
+                    for nom_idx, col_lbl in idx_col_labels.items():
+                        row_obs[col_lbl] = f"{r_obs['pcts_by_idx'].get(nom_idx, 0.0):.2f} %"
+                    obs_table_rows.append(row_obs)
+                df_obs_table = pd.DataFrame(obs_table_rows)
+
+                # --- BLOC 1 : SYNTHÈSE COMPARATIVE (TABLEAU + GRAPHE EN BAS) ---
                 st.divider()
-
-                # --- 3. LES GRAPHIQUES PLOTLY & DISTRIBUTIONS ---
-                st.markdown("<div class='section-title'>1. Indicateurs Comparés de Risque et de Rendement</div>", unsafe_allow_html=True)
+                st.markdown("<div class='section-title'>1. Synthèse Comparative : Tableau et Indicateurs Clés</div>", unsafe_allow_html=True)
+                st.dataframe(df_pricing_summary, use_container_width=True, hide_index=True)
                 fig_kpis = moteur.plot_pricing_kpis_bars(results_pricing)
                 st.plotly_chart(fig_kpis, use_container_width=True, config={'displayModeBar': False})
 
+                # --- BLOC 2 : TRA (TABLEAU MIN/MED/MOY/MAX + GRAPHE EN BAS) ---
                 st.divider()
-                st.markdown("<div class='section-title'>2. Distributions Monte Carlo : TRA, Fair Value et Durations</div>", unsafe_allow_html=True)
-                tab_tra, tab_fv, tab_dur = st.tabs([
-                    "Distribution du TRA", 
-                    "Distribution de la Fair Value", 
-                    "Distribution des Durations"
-                ])
-                with tab_tra:
-                    fig_tri_dist = moteur.plot_pricing_distribution_tri(results_pricing)
-                    st.plotly_chart(fig_tri_dist, use_container_width=True, config={'displayModeBar': False})
+                st.markdown("<div class='section-title'>2. TRA : Statistiques Détaillées et Distribution</div>", unsafe_allow_html=True)
+                st.dataframe(df_tra_stats, use_container_width=True, hide_index=True)
+                fig_tri_dist = moteur.plot_pricing_distribution_tri(results_pricing)
+                st.plotly_chart(fig_tri_dist, use_container_width=True, config={'displayModeBar': False})
 
-                with tab_fv:
-                    fig_fv_dist = moteur.plot_pricing_distribution_fair_value(results_pricing)
-                    st.plotly_chart(fig_fv_dist, use_container_width=True, config={'displayModeBar': False})
-
-                with tab_dur:
-                    fig_dur_dist = moteur.plot_pricing_distribution_durations(results_pricing, mon_produit)
-                    st.plotly_chart(fig_dur_dist, use_container_width=True, config={'displayModeBar': False})
-
+                # --- BLOC 3 : FAIR VALUE (TABLEAU MIN/MED/MOY/MAX + GRAPHE EN BAS) ---
                 st.divider()
-                st.markdown("<div class='section-title'>3. Scénarios de Sortie par Année</div>", unsafe_allow_html=True)
+                st.markdown("<div class='section-title'>3. Fair Value : Statistiques Détaillées et Distribution</div>", unsafe_allow_html=True)
+                st.dataframe(df_fv_stats, use_container_width=True, hide_index=True)
+                fig_fv_dist = moteur.plot_pricing_distribution_fair_value(results_pricing)
+                st.plotly_chart(fig_fv_dist, use_container_width=True, config={'displayModeBar': False})
+
+                # --- BLOC 4 : POURCENTAGE DE PERTE & PERTE EN CAPITAL (TABLEAU + GRAPHE EN BAS) ---
+                st.divider()
+                st.markdown("<div class='section-title'>4. Pourcentage de Perte et Distribution de la Perte en Capital</div>", unsafe_allow_html=True)
+                st.dataframe(df_perte_stats, use_container_width=True, hide_index=True)
+                if type_produit == "Phoenix":
+                    st.caption("La perte en capital mesure la perte brute sur le nominal à l'échéance sous la PDI (les coupons détachés en cours de vie sont intégrés dans le TRA et la Fair Value).")
+                fig_perte_dist = moteur.plot_pricing_distribution_perte(results_pricing, mon_produit)
+                st.plotly_chart(fig_perte_dist, use_container_width=True, config={'displayModeBar': False})
+
+                # --- BLOC 5 : RAPPEL PAR DATE D'OBSERVATION (TABLEAU + GRAPHE EN BAS) ---
+                st.divider()
+                st.markdown("<div class='section-title'>5. Rappel par Date d'Observation et Issues à Maturité</div>", unsafe_allow_html=True)
+                first_obs = obs_breakdown.get("first_obs")
+                if first_obs is not None:
+                    nc_info = f"Période de Non-Call : {int(non_call_period_mois)} mois — 1ère constatation de rappel possible : Obs {first_obs['obs_num']} ({first_obs['annee']:.2f} an)"
+                    if obs_breakdown.get("is_daily_grouped"):
+                        nc_info += " | Mode quotidien regroupé par mois"
+                    st.caption(nc_info)
+                st.dataframe(df_obs_table, use_container_width=True, hide_index=True)
                 fig_waterfall = moteur.plot_pricing_waterfall(results_pricing, mon_produit)
                 st.plotly_chart(fig_waterfall, use_container_width=True, config={'displayModeBar': False})
 
+                # --- BLOC 6 : TRAJECTOIRES MÉDIANES FACE AUX BARRIÈRES (TABLEAU + GRAPHE EN BAS) ---
                 st.divider()
-                st.markdown("<div class='section-title'>4. Trajectoires Médianes face aux Barrières du Produit</div>", unsafe_allow_html=True)
+                st.markdown("<div class='section-title'>6. Trajectoires Médianes face aux Barrières du Produit</div>", unsafe_allow_html=True)
+                st.dataframe(df_traj_barr, use_container_width=True, hide_index=True)
                 fig_traj_barr = moteur.plot_pricing_trajectoires_avec_barrieres(results_pricing, mon_produit, annees=int(annees))
                 st.plotly_chart(fig_traj_barr, use_container_width=True, config={'displayModeBar': False})
 
-                # --- 4. EXPORT EXCEL ---
+                # --- EXPORT EXCEL ---
                 st.divider()
                 dfs_export = {
-                    "Synthèse Pricing": df_pricing_summary
+                    "Synthèse Pricing": df_pricing_summary,
+                    "Statistiques TRA": df_tra_stats,
+                    "Statistiques Fair Value": df_fv_stats,
+                    "Perte en Capital PDI": df_perte_stats,
+                    "Rappel par Observation": df_obs_table,
+                    "Trajectoires vs Barrières": df_traj_barr,
                 }
                 waterfall_rows = []
                 for nom_idx, d in results_pricing.items():
                     for item in d["sorties_obs"]:
                         waterfall_rows.append({
-                            "Indice": nom_idx,
+                            "Sous-jacent": nom_idx,
                             "Observation": item["obs_num"],
+                            "Éligible": "Oui" if item.get("eligible", True) else "Non (Non-Call)",
                             "Horizon (ans)": round(item["annee"], 2),
-                            "Barrière Rappel (%)": item["barriere_pct"],
+                            "Barrière Rappel (%)": round(item["barriere_pct"], 2) if np.isfinite(item["barriere_pct"]) else "Non-Call",
                             "Taux de Rappel (%)": round(item["pct_rappel"], 2)
                         })
                     waterfall_rows.append({
-                        "Indice": nom_idx,
+                        "Sous-jacent": nom_idx,
                         "Observation": "Maturité",
+                        "Éligible": "Maturité",
                         "Horizon (ans)": int(annees),
-                        "Barrière": "Capital protégé 100%",
-                        "Taux de Sortie (%)": round(d.get("pct_remb_pair", 0.0), 2)
+                        "Barrière Rappel (%)": "Capital protégé 100%",
+                        "Taux de Rappel (%)": round(d.get("pct_remb_pair", 0.0), 2)
                     })
                     waterfall_rows.append({
-                        "Indice": nom_idx,
+                        "Sous-jacent": nom_idx,
                         "Observation": "Maturité",
+                        "Éligible": "Maturité",
                         "Horizon (ans)": int(annees),
-                        "Barrière": "PDI",
-                        "Taux de Sortie (%)": round(d.get("pct_pdi", 0.0), 2)
+                        "Barrière Rappel (%)": "PDI",
+                        "Taux de Rappel (%)": round(d.get("pct_pdi", 0.0), 2)
                     })
                 dfs_export["Sorties Temporelles"] = pd.DataFrame(waterfall_rows)
 
@@ -487,7 +574,7 @@ def render_stress_tests_view(repo, assets_df, prices_pivot):
                     use_container_width=True
                 )
         else:
-            st.info("Ajustez les paramètres du produit et de vos indices ci-dessus, puis cliquez sur le bouton pour lancer la valorisation.")
+            st.info("Ajustez les paramètres du produit et de vos sous-jacents ci-dessus, puis cliquez sur le bouton pour lancer la valorisation.")
 
     # =========================================================================
     # BRANCHE 2 : COMPARAISON DE TRAJECTOIRES MULTI-RÉGIMES (HISTORIQUE)
