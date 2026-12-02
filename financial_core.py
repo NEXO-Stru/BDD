@@ -8,6 +8,7 @@ Contient toutes les classes métiers :
 - AssetAnalytics : Analyse financière individuelle d'un sous-jacent (performances, volatilité, bêta, drawdown).
 - DecrementAnalytics : Sous-classe dédiée aux indices décrément (scoring NEXO™ calibré, extraction du décrément).
 - BasketAnalytics : Analyse comparative multi-actifs, panier équipondéré et corrélations croisées.
+- SignalsEngine : Détection vectorisée de signaux techniques et fondamentaux sur l'univers.
 - NexoPptxGenerator : Génération du slide institutionnel client One-Pager NEXO sur template natif.
 - ExcelReportGenerator & PptxReportGenerator : Génération des rapports bureautiques multi-onglets.
 
@@ -334,6 +335,64 @@ class ScreenerEngine:
     }
 
     @staticmethod
+    def _perf_since(prices_pivot: pd.DataFrame, last_prices: pd.Series, cutoff_date: pd.Timestamp) -> pd.Series:
+        """Calcule la performance (%) entre la dernière cotation <= cutoff_date et le dernier cours."""
+        dates_ref = prices_pivot.index[prices_pivot.index <= cutoff_date]
+        if len(dates_ref) == 0:
+            return pd.Series(np.nan, index=prices_pivot.columns)
+        p_ref = prices_pivot.loc[dates_ref[-1]]
+        valid = p_ref.notna() & (p_ref > 0) & last_prices.notna()
+        res = pd.Series(np.nan, index=prices_pivot.columns, dtype=float)
+        res[valid] = ((last_prices[valid] / p_ref[valid]) - 1.0) * 100.0
+        return res
+
+    @staticmethod
+    def _compute_sma_cross_days(prices_pivot: pd.DataFrame, sma_df: pd.DataFrame,
+                                obs_count: pd.Series, max_lookback: int = None, min_obs: int = 50) -> tuple:
+        """Retourne (jours_depuis_croisement, date_croisement) pour les actifs repassés > SMA."""
+        n_cols = len(prices_pivot.columns)
+        cross_days = pd.Series(np.nan, index=prices_pivot.columns, dtype=float)
+        cross_dates = pd.Series(pd.NaT, index=prices_pivot.columns, dtype="datetime64[ns]")
+        if len(prices_pivot) < 2 or n_cols == 0:
+            return cross_days, cross_dates
+
+        if max_lookback is not None:
+            tail_len = min(len(prices_pivot), int(max_lookback) + 2)
+            p_src = prices_pivot.iloc[-tail_len:]
+            s_src = sma_df.iloc[-tail_len:]
+            cum_obs = prices_pivot.notna().cumsum().iloc[-tail_len:].to_numpy()
+        else:
+            p_src = prices_pivot
+            s_src = sma_df
+            cum_obs = prices_pivot.notna().cumsum().to_numpy()
+
+        above_arr = (p_src.gt(s_src) & s_src.gt(0)).to_numpy(dtype=bool)
+        prev_valid = (
+            (p_src.iloc[:-1].notna() & s_src.iloc[:-1].gt(0)).to_numpy(dtype=bool)
+            & (cum_obs[:-1] >= int(min_obs))
+        )
+        cross_vals_all = above_arr[1:] & (~above_arr[:-1]) & prev_valid
+        if cross_vals_all.shape[0] == 0:
+            return cross_days, cross_dates
+
+        window_len = cross_vals_all.shape[0] if max_lookback is None else min(cross_vals_all.shape[0], int(max_lookback))
+        cross_vals = cross_vals_all[-window_len:]
+        win_index = p_src.index[-window_len:]
+
+        currently_above = above_arr[-1]
+        enough_history = (obs_count >= min_obs).to_numpy(dtype=bool)
+        has_cross = cross_vals.any(axis=0) & currently_above & enough_history
+        if not np.any(has_cross):
+            return cross_days, cross_dates
+
+        # Recherche vectorisée du croisement haussier le plus récent (0 = séance du jour)
+        days_ago = np.argmax(cross_vals[::-1], axis=0)
+        matched_cols = np.where(has_cross)[0]
+        cross_days.iloc[matched_cols] = days_ago[matched_cols].astype(float)
+        cross_dates.iloc[matched_cols] = win_index[-1 - days_ago[matched_cols]]
+        return cross_days, cross_dates
+
+    @staticmethod
     def compute_metrics(assets_df: pd.DataFrame, prices_pivot: pd.DataFrame) -> pd.DataFrame:
         if prices_pivot.empty:
             return assets_df
@@ -342,17 +401,11 @@ class ScreenerEngine:
         last_prices = prices_pivot.iloc[-1]
 
         # Performances
-        dates_1m = prices_pivot.index[prices_pivot.index <= date_now - pd.Timedelta(days=30)]
-        p_1m = prices_pivot.loc[dates_1m[-1]] if len(dates_1m) > 0 else pd.Series(np.nan, index=prices_pivot.columns)
-        perf_1m = ((last_prices / p_1m) - 1) * 100
-
-        dates_ytd = prices_pivot.index[prices_pivot.index <= pd.Timestamp(year=date_now.year - 1, month=12, day=31)]
-        p_ytd = prices_pivot.loc[dates_ytd[-1]] if len(dates_ytd) > 0 else pd.Series(np.nan, index=prices_pivot.columns)
-        perf_ytd = ((last_prices / p_ytd) - 1) * 100
-
-        dates_1y = prices_pivot.index[prices_pivot.index <= date_now - pd.Timedelta(days=365)]
-        p_1y = prices_pivot.loc[dates_1y[-1]] if len(dates_1y) > 0 else pd.Series(np.nan, index=prices_pivot.columns)
-        perf_1y = ((last_prices / p_1y) - 1) * 100
+        perf_1w = ScreenerEngine._perf_since(prices_pivot, last_prices, date_now - pd.Timedelta(days=7))
+        perf_1m = ScreenerEngine._perf_since(prices_pivot, last_prices, date_now - pd.Timedelta(days=30))
+        perf_3m = ScreenerEngine._perf_since(prices_pivot, last_prices, date_now - pd.Timedelta(days=90))
+        perf_ytd = ScreenerEngine._perf_since(prices_pivot, last_prices, pd.Timestamp(year=date_now.year - 1, month=12, day=31))
+        perf_1y = ScreenerEngine._perf_since(prices_pivot, last_prices, date_now - pd.Timedelta(days=365))
 
         dates_2y = prices_pivot.index[prices_pivot.index <= date_now - pd.Timedelta(days=365*2)]
         p_2y = prices_pivot.loc[dates_2y[-1]] if len(dates_2y) > 0 else pd.Series(np.nan, index=prices_pivot.columns)
@@ -368,42 +421,71 @@ class ScreenerEngine:
         returns_1y = daily_returns.loc[daily_returns.index >= date_now - pd.Timedelta(days=365)]
         vol_1y = returns_1y.std() * np.sqrt(252) * 100
 
-        # Max Drawdown 1 An
+        # Drawdown 1 An (pire creux historique 1A & drawdown actuel depuis le plus haut 52 semaines)
         prices_1y = prices_pivot.loc[prices_pivot.index >= date_now - pd.Timedelta(days=365)]
         cummax_1y = prices_1y.cummax()
-        drawdown_1y = (prices_1y - cummax_1y) / cummax_1y
+        drawdown_1y = (prices_1y - cummax_1y) / cummax_1y.replace(0, np.nan)
         max_dd_1y = drawdown_1y.min() * 100
+        high_52w = prices_1y.max()
+        dd_52w = drawdown_1y.iloc[-1] * 100
 
-        # Écartement Moyennes Mobiles (SMA 50 et 200)
-        sma50 = prices_pivot.rolling(50, min_periods=5).mean().iloc[-1]
-        sma200 = prices_pivot.rolling(200, min_periods=20).mean().iloc[-1]
-        dist_sma50 = ((last_prices / sma50) - 1) * 100
-        dist_sma200 = ((last_prices / sma200) - 1) * 100
+        # Écartement & Croisement Moyennes Mobiles (SMA 50 et 200)
+        obs_count = prices_pivot.notna().sum()
+        sma50_df = prices_pivot.rolling(50, min_periods=5).mean()
+        sma200_df = prices_pivot.rolling(200, min_periods=20).mean()
+        sma50 = sma50_df.iloc[-1]
+        sma200 = sma200_df.iloc[-1]
+        dist_sma50 = ((last_prices / sma50.replace(0, np.nan)) - 1) * 100
+        dist_sma200 = ((last_prices / sma200.replace(0, np.nan)) - 1) * 100
+        sma50_cross_days, sma50_cross_date = ScreenerEngine._compute_sma_cross_days(
+            prices_pivot, sma50_df, obs_count, max_lookback=None, min_obs=50
+        )
 
         metrics_df = pd.DataFrame({
             'asset_id': prices_pivot.columns,
             'last_price': last_prices.values,
+            'obs_count': obs_count.values,
+            'perf_1w': perf_1w.values,
             'perf_1m': perf_1m.values,
+            'perf_3m': perf_3m.values,
             'perf_ytd': perf_ytd.values,
             'perf_1y': perf_1y.values,
             'perf_2y': perf_2y.values,
             'vol_3m': vol_3m.values,
             'vol_1y': vol_1y.values,
             'max_dd_1y': max_dd_1y.values,
+            'high_52w': high_52w.values,
+            'dd_52w': dd_52w.values,
+            'sma50': sma50.values,
+            'sma200': sma200.values,
             'dist_sma50': dist_sma50.values,
-            'dist_sma200': dist_sma200.values
+            'dist_sma200': dist_sma200.values,
+            'sma50_cross_days': sma50_cross_days.values,
+            'sma50_cross_date': sma50_cross_date.values,
         })
 
         merged = pd.merge(assets_df, metrics_df, on='asset_id', how='left')
 
-        # Calcul du rendement de dividende estimé 2027 (%) à partir du dernier cours réel
-        if 'div_2027_amount' in merged.columns:
-            div_amt = pd.to_numeric(merged['div_2027_amount'], errors='coerce')
-            px = pd.to_numeric(merged['last_price'], errors='coerce')
-            valid_div = div_amt.notna() & (div_amt >= 0) & px.notna() & (px > 0)
-            merged['div_2027_yield'] = np.where(valid_div, (div_amt / px) * 100.0, np.nan)
-        else:
-            merged['div_2027_yield'] = np.nan
+        # Rendements de dividendes estimés (2027, 2028, 2029) à partir du dernier cours réel
+        px = pd.to_numeric(merged['last_price'], errors='coerce')
+        for yr in (2027, 2028, 2029):
+            amt_col = f'div_{yr}_amount'
+            yld_col = f'div_{yr}_yield'
+            if amt_col in merged.columns:
+                div_amt = pd.to_numeric(merged[amt_col], errors='coerce')
+                valid_div = div_amt.notna() & (div_amt >= 0) & px.notna() & (px > 0)
+                merged[yld_col] = np.where(valid_div, (div_amt / px) * 100.0, np.nan)
+            else:
+                merged[yld_col] = np.nan
+
+        # Taux de dividende de référence (%) : div_2027_yield prioritaire, sinon dividend_yield normalisé
+        div_ref = pd.to_numeric(merged['div_2027_yield'], errors='coerce').copy()
+        if 'dividend_yield' in merged.columns:
+            raw_div = pd.to_numeric(merged['dividend_yield'], errors='coerce')
+            fallback_pct = np.where(raw_div <= 1.0, raw_div * 100.0, raw_div)
+            valid_fallback = div_ref.isna() & raw_div.notna() & (raw_div > 0)
+            div_ref = np.where(valid_fallback, fallback_pct, div_ref)
+        merged['div_ref_yield'] = div_ref
 
         return merged
 
@@ -791,6 +873,129 @@ class BasketAnalytics:
         })
 
         return comp_df, bench_base_100, beta_disp, comb_ret
+
+
+# ==============================================================================
+# 4b. COUCHE QUANTITATIVE : SignalsEngine
+# ==============================================================================
+
+class SignalsEngine:
+    """Détecte les signaux de marché et d'origination sur les métriques calculées par ScreenerEngine."""
+
+    @staticmethod
+    def filter_universe_scope(screener_df: pd.DataFrame, only_stocks: bool = True,
+                              countries=None, sectors=None) -> pd.DataFrame:
+        """Filtre l'univers sur les actifs cotés, optionnellement limité aux actions pures, pays et secteurs."""
+        if screener_df is None or screener_df.empty or 'last_price' not in screener_df.columns:
+            return pd.DataFrame()
+
+        px = pd.to_numeric(screener_df['last_price'], errors='coerce')
+        mask = px.notna() & (px > 0)
+
+        if only_stocks:
+            if 'asset_subtype' in screener_df.columns:
+                sub = screener_df['asset_subtype'].fillna('').astype(str).str.strip().str.lower()
+                typ = screener_df['asset_type'].fillna('').astype(str).str.strip().str.lower() if 'asset_type' in screener_df.columns else pd.Series('', index=screener_df.index)
+                mask = mask & ((sub == 'action') | ((sub == '') & (typ == 'action')))
+            elif 'asset_type' in screener_df.columns:
+                typ = screener_df['asset_type'].fillna('').astype(str).str.strip().str.lower()
+                mask = mask & (typ == 'action')
+
+        if countries and 'country' in screener_df.columns:
+            mask = mask & screener_df['country'].isin(countries)
+        if sectors and 'sector' in screener_df.columns:
+            mask = mask & screener_df['sector'].isin(sectors)
+
+        return screener_df[mask].copy()
+
+    @staticmethod
+    def _filter_and_sort(df: pd.DataFrame, mask: pd.Series, sort_by, ascending) -> pd.DataFrame:
+        """Applique un masque booléen et trie le résultat proprement."""
+        if df is None or df.empty or mask is None or not bool(mask.any()):
+            return df.iloc[0:0].copy() if df is not None else pd.DataFrame()
+        out = df[mask].copy()
+        return out.sort_values(by=sort_by, ascending=ascending, na_position='last').reset_index(drop=True)
+
+    @classmethod
+    def get_rebond_signals(cls, df: pd.DataFrame, max_perf_3m: float = -15.0,
+                           min_perf_1w: float = 0.0) -> pd.DataFrame:
+        """Signal 1 — Rebond : actions avec Perf 3M < -15 % et Perf 1S > 0 %, triées par Perf 3M."""
+        if df is None or df.empty or not {'perf_3m', 'perf_1w'}.issubset(df.columns):
+            return pd.DataFrame()
+        p3m = pd.to_numeric(df['perf_3m'], errors='coerce')
+        p1w = pd.to_numeric(df['perf_1w'], errors='coerce')
+        mask = p3m.notna() & p1w.notna() & (p3m < float(max_perf_3m)) & (p1w > float(min_perf_1w))
+        return cls._filter_and_sort(df, mask, sort_by='perf_3m', ascending=True)
+
+    @classmethod
+    def get_mm200_discount_signals(cls, df: pd.DataFrame, max_dist_sma200: float = -10.0,
+                                   min_obs: int = 200) -> pd.DataFrame:
+        """Signal 7 — Décote sur MM200 : cours / MM200 - 1 < -10 %, triées par décote croissante."""
+        if df is None or df.empty or 'dist_sma200' not in df.columns:
+            return pd.DataFrame()
+        dist200 = pd.to_numeric(df['dist_sma200'], errors='coerce')
+        mask = dist200.notna() & (dist200 < float(max_dist_sma200))
+        if 'obs_count' in df.columns:
+            mask = mask & (pd.to_numeric(df['obs_count'], errors='coerce').fillna(0) >= int(min_obs))
+        return cls._filter_and_sort(df, mask, sort_by='dist_sma200', ascending=True)
+
+    @classmethod
+    def get_mm50_crossover_signals(cls, df: pd.DataFrame, lookback_sessions: int = None,
+                                   min_obs: int = 50) -> pd.DataFrame:
+        """Signal 8 — Croisement MM50 : cours au-dessus de la MM50, triés du croisement le plus récent au plus ancien."""
+        if df is None or df.empty or not {'sma50_cross_days', 'dist_sma50'}.issubset(df.columns):
+            return pd.DataFrame()
+        cross_days = pd.to_numeric(df['sma50_cross_days'], errors='coerce')
+        dist50 = pd.to_numeric(df['dist_sma50'], errors='coerce')
+        mask = cross_days.notna() & (cross_days >= 0) & dist50.notna() & (dist50 > 0)
+        if lookback_sessions is not None:
+            max_days_ago = max(0, int(lookback_sessions) - 1)
+            mask = mask & (cross_days <= max_days_ago)
+        if 'obs_count' in df.columns:
+            mask = mask & (pd.to_numeric(df['obs_count'], errors='coerce').fillna(0) >= int(min_obs))
+        sort_cols = ['sma50_cross_days', 'perf_1w'] if 'perf_1w' in df.columns else ['sma50_cross_days']
+        sort_asc = [True, False] if 'perf_1w' in df.columns else [True]
+        out = cls._filter_and_sort(df, mask, sort_by=sort_cols, ascending=sort_asc)
+        if not out.empty and 'sma50_cross_days' in out.columns:
+            out['sma50_cross_days'] = pd.to_numeric(out['sma50_cross_days'], errors='coerce').round(0).astype('Int64')
+        return out
+
+    @classmethod
+    def get_drawdown_52w_signals(cls, df: pd.DataFrame, max_dd_52w: float = -25.0) -> pd.DataFrame:
+        """Signal 9 — Drawdown 52 semaines : recul actuel < -25 % depuis le plus haut 52S."""
+        if df is None or df.empty or 'dd_52w' not in df.columns:
+            return pd.DataFrame()
+        dd = pd.to_numeric(df['dd_52w'], errors='coerce')
+        mask = dd.notna() & (dd < float(max_dd_52w))
+        return cls._filter_and_sort(df, mask, sort_by='dd_52w', ascending=True)
+
+    @classmethod
+    def get_high_dividend_signals(cls, df: pd.DataFrame, min_div_yield: float = 5.0) -> pd.DataFrame:
+        """Signal 10 — Dividende > 5 % : rendement estimé > 5 % (forward plus bas -> coupon plus élevé)."""
+        if df is None or df.empty:
+            return pd.DataFrame()
+        col_yld = 'div_ref_yield' if 'div_ref_yield' in df.columns else 'div_2027_yield'
+        if col_yld not in df.columns:
+            return pd.DataFrame()
+        yld = pd.to_numeric(df[col_yld], errors='coerce')
+        mask = yld.notna() & (yld > float(min_div_yield))
+        return cls._filter_and_sort(df, mask, sort_by=col_yld, ascending=False)
+
+    @classmethod
+    def compute_all_signals(cls, screener_df: pd.DataFrame, only_stocks: bool = True,
+                            countries=None, sectors=None, mm50_lookback_sessions: int = None) -> dict:
+        """Calcule et retourne tous les tableaux de signaux actifs sur le périmètre choisi."""
+        base_df = cls.filter_universe_scope(
+            screener_df, only_stocks=only_stocks, countries=countries, sectors=sectors
+        )
+        return {
+            'universe': base_df,
+            'rebond': cls.get_rebond_signals(base_df),
+            'mm200_discount': cls.get_mm200_discount_signals(base_df),
+            'mm50_crossover': cls.get_mm50_crossover_signals(base_df, lookback_sessions=mm50_lookback_sessions),
+            'drawdown_52w': cls.get_drawdown_52w_signals(base_df),
+            'high_dividend': cls.get_high_dividend_signals(base_df),
+        }
 
 
 # ==============================================================================

@@ -16,6 +16,7 @@ from financial_core import (
     AssetAnalytics,
     DecrementAnalytics,
     BasketAnalytics,
+    SignalsEngine,
     NexoPptxGenerator,
     ExcelReportGenerator,
     PptxReportGenerator,
@@ -204,6 +205,7 @@ st.sidebar.divider()
 
 nav_options = [
     "Univers d'Investissement",
+    "Signaux",
     "Fiche Détaillée Actif",
     "Comparaison Multi-Actifs",
     "Stress Tests & Pricing",
@@ -1717,6 +1719,226 @@ elif selected_nav == "Comparaison Multi-Actifs":
                     if "compare_exports" in st.session_state:
                         st.download_button("Télécharger Excel", st.session_state["compare_exports"]["excel"], file_name="comparaison.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
                         st.download_button("Télécharger PowerPoint", st.session_state["compare_exports"]["pptx"], file_name="comparaison.pptx", mime="application/vnd.openxmlformats-officedocument.presentationml.presentation")
+
+# ==============================================================================
+# MODULE 3b : SIGNAUX D'ORIGINATION & OPPORTUNITÉS MARCHÉ
+# ==============================================================================
+elif selected_nav == "Signaux":
+    st.markdown("<h1 class='main-header'>Signaux d'Origination & Opportunités Marché</h1>", unsafe_allow_html=True)
+
+    # Garde-fou si le cache Streamlit contient une ancienne version sans les colonnes Signaux
+    sig_source_df = screener_raw_df
+    req_sig_cols = {'perf_1w', 'perf_3m', 'dd_52w', 'sma50_cross_days', 'div_ref_yield'}
+    if not prices_pivot.empty and not req_sig_cols.issubset(sig_source_df.columns):
+        sig_source_df = ScreenerEngine.compute_metrics(assets_df, prices_pivot)
+
+    with st.expander("Filtres d'univers", expanded=True):
+        col_s1, col_s2, col_s3 = st.columns([1.2, 1.4, 1.4])
+        with col_s1:
+            scope_choice = st.radio(
+                "Périmètre",
+                ["Actions uniquement", "Tout l'univers"],
+                horizontal=True,
+                key="sig_scope"
+            )
+        only_stocks = (scope_choice == "Actions uniquement")
+
+        base_options_df = SignalsEngine.filter_universe_scope(sig_source_df, only_stocks=only_stocks)
+        countries_opts = sorted([str(x) for x in base_options_df['country'].dropna().unique() if str(x).strip()]) if 'country' in base_options_df.columns else []
+        sectors_opts = sorted([str(x) for x in base_options_df['sector'].dropna().unique() if str(x).strip()]) if 'sector' in base_options_df.columns else []
+
+        with col_s2:
+            sel_sig_countries = st.multiselect("Pays", options=countries_opts, key="sig_countries")
+        with col_s3:
+            sel_sig_sectors = st.multiselect("Secteur", options=sectors_opts, key="sig_sectors")
+
+    signals_data = SignalsEngine.compute_all_signals(
+        sig_source_df,
+        only_stocks=only_stocks,
+        countries=sel_sig_countries,
+        sectors=sel_sig_sectors
+    )
+
+    n_universe = len(signals_data['universe'])
+    st.markdown(
+        f"<div style='margin-bottom: 14px;'>"
+        f"<span class='status-badge'><b>{n_universe}</b> actifs analysés sur le périmètre sélectionné</span>"
+        f"</div>",
+        unsafe_allow_html=True
+    )
+
+    signal_specs = [
+        {
+            "key": "rebond",
+            "kpi_label": "Rebond",
+            "title": "1. Rebond",
+            "desc": "Critère : Perf 3M < -15 % et Perf 1S > 0 %, triées par Perf 3M croissante — titres ayant corrigé qui amorcent un rebond.",
+            "df": signals_data['rebond'],
+            "cols": {
+                "name": "Nom",
+                "ticker_bloomberg": "Ticker Bloomberg",
+                "country": "Pays",
+                "sector": "Secteur",
+                "last_price": "Dernier Cours",
+                "perf_1w": "Perf 1S (%)",
+                "perf_3m": "Perf 3M (%)",
+                "dist_sma200": "Écart MM200 (%)",
+                "dd_52w": "Drawdown 52S (%)",
+                "vol_3m": "Vol 3M (%)",
+            },
+            "sheet": "1_Rebond",
+        },
+        {
+            "key": "mm200_discount",
+            "kpi_label": "Décote MM200",
+            "title": "2. Décote sur la MM200",
+            "desc": "Critère : Cours / MM200 - 1 < -10 % — point d'entrée potentiel sous la tendance long terme.",
+            "df": signals_data['mm200_discount'],
+            "cols": {
+                "name": "Nom",
+                "ticker_bloomberg": "Ticker Bloomberg",
+                "country": "Pays",
+                "sector": "Secteur",
+                "last_price": "Dernier Cours",
+                "sma200": "MM200",
+                "dist_sma200": "Écart MM200 (%)",
+                "perf_1w": "Perf 1S (%)",
+                "perf_3m": "Perf 3M (%)",
+                "dd_52w": "Drawdown 52S (%)",
+            },
+            "sheet": "2_Decote_MM200",
+        },
+        {
+            "key": "mm50_crossover",
+            "kpi_label": "Croisement MM50",
+            "title": "3. Croisement MM50",
+            "desc": "Critère : Cours au-dessus de la MM50, classés du croisement haussier le plus récent au plus ancien — confirme le rebond.",
+            "df": signals_data['mm50_crossover'],
+            "cols": {
+                "name": "Nom",
+                "ticker_bloomberg": "Ticker Bloomberg",
+                "country": "Pays",
+                "sector": "Secteur",
+                "last_price": "Dernier Cours",
+                "sma50": "MM50",
+                "dist_sma50": "Écart MM50 (%)",
+                "sma50_cross_date": "Date Croisement",
+                "sma50_cross_days": "Séances depuis croisement",
+                "perf_1w": "Perf 1S (%)",
+                "perf_3m": "Perf 3M (%)",
+                "dist_sma200": "Écart MM200 (%)",
+            },
+            "sheet": "3_Croisement_MM50",
+        },
+        {
+            "key": "drawdown_52w",
+            "kpi_label": "Drawdown 52S",
+            "title": "4. Drawdown 52 semaines",
+            "desc": "Critère : Drawdown actuel < -25 % depuis le plus haut 52 semaines — potentiel de rappel.",
+            "df": signals_data['drawdown_52w'],
+            "cols": {
+                "name": "Nom",
+                "ticker_bloomberg": "Ticker Bloomberg",
+                "country": "Pays",
+                "sector": "Secteur",
+                "last_price": "Dernier Cours",
+                "high_52w": "Plus Haut 52S",
+                "dd_52w": "Drawdown 52S (%)",
+                "perf_3m": "Perf 3M (%)",
+                "perf_1y": "Perf 1A (%)",
+                "dist_sma200": "Écart MM200 (%)",
+            },
+            "sheet": "4_Drawdown_52S",
+        },
+        {
+            "key": "high_dividend",
+            "kpi_label": "Dividende > 5 %",
+            "title": "5. Dividende > 5 %",
+            "desc": "Critère : Dividende estimé > 5 % — forward plus bas, coupon Autocall plus élevé.",
+            "df": signals_data['high_dividend'],
+            "cols": {
+                "name": "Nom",
+                "ticker_bloomberg": "Ticker Bloomberg",
+                "country": "Pays",
+                "sector": "Secteur",
+                "last_price": "Dernier Cours",
+                "div_ref_yield": "Dividende Réf. (%)",
+                "div_2027_yield": "Div. Est. 2027 (%)",
+                "div_2028_yield": "Div. Est. 2028 (%)",
+                "div_2029_yield": "Div. Est. 2029 (%)",
+                "perf_3m": "Perf 3M (%)",
+                "vol_1y": "Vol 1A (%)",
+            },
+            "sheet": "5_Dividende_5pct",
+        },
+    ]
+
+    # Cartes KPI de synthèse
+    kpi_cols = st.columns(len(signal_specs))
+    for k_col, spec in zip(kpi_cols, signal_specs):
+        with k_col:
+            st.metric(spec["kpi_label"], f"{len(spec['df'])} titres")
+
+    sig_column_config = {
+        "Dernier Cours": st.column_config.NumberColumn(format="%.2f"),
+        "MM50": st.column_config.NumberColumn(format="%.2f"),
+        "MM200": st.column_config.NumberColumn(format="%.2f"),
+        "Plus Haut 52S": st.column_config.NumberColumn(format="%.2f"),
+        "Date Croisement": st.column_config.DateColumn(format="DD/MM/YYYY"),
+        "Séances depuis croisement": st.column_config.NumberColumn(format="%d"),
+        "Perf 1S (%)": st.column_config.NumberColumn(format="%.2f %%"),
+        "Perf 3M (%)": st.column_config.NumberColumn(format="%.2f %%"),
+        "Perf 1A (%)": st.column_config.NumberColumn(format="%.2f %%"),
+        "Écart MM50 (%)": st.column_config.NumberColumn(format="%.2f %%"),
+        "Écart MM200 (%)": st.column_config.NumberColumn(format="%.2f %%"),
+        "Drawdown 52S (%)": st.column_config.NumberColumn(format="%.2f %%"),
+        "Vol 3M (%)": st.column_config.NumberColumn(format="%.2f %%"),
+        "Vol 1A (%)": st.column_config.NumberColumn(format="%.2f %%"),
+        "Dividende Réf. (%)": st.column_config.NumberColumn(format="%.2f %%"),
+        "Div. Est. 2027 (%)": st.column_config.NumberColumn(format="%.2f %%"),
+        "Div. Est. 2028 (%)": st.column_config.NumberColumn(format="%.2f %%"),
+        "Div. Est. 2029 (%)": st.column_config.NumberColumn(format="%.2f %%"),
+    }
+
+    dfs_signals_export = {}
+    for spec in signal_specs:
+        st.divider()
+        df_sig = spec["df"]
+        st.markdown(
+            f"<div class='section-title'>{spec['title']} "
+            f"<span class='status-badge' style='margin-left: 8px;'>{len(df_sig)} action(s)</span></div>",
+            unsafe_allow_html=True
+        )
+        st.caption(spec["desc"])
+
+        cols_keep = [c for c in spec["cols"].keys() if c in df_sig.columns]
+        table_sig = df_sig[cols_keep].rename(columns=spec["cols"])
+        dfs_signals_export[spec["sheet"]] = table_sig
+
+        if table_sig.empty:
+            st.info("Aucune action ne remplit ce critère sur le périmètre actuel.")
+        else:
+            tbl_height = min(460, 38 + 35 * min(len(table_sig), 12))
+            st.dataframe(
+                table_sig,
+                column_config=sig_column_config,
+                use_container_width=True,
+                hide_index=True,
+                height=tbl_height,
+                key=f"sig_tbl_{spec['key']}"
+            )
+
+    st.divider()
+    excel_sig_buf = create_excel_report(dfs_signals_export)
+    st.download_button(
+        label="Télécharger tous les Signaux (Excel)",
+        data=excel_sig_buf.getvalue(),
+        file_name=f"signaux_marche_{datetime.date.today()}.xlsx",
+        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        use_container_width=True
+    )
+    st.caption("Signaux de volatilité (Prime de vol, CTL, Skew 80/100) et Paires corrélées : en attente d'intégration des données dédiées en base.")
+
 
 # ==============================================================================
 # MODULE 4 : STRESS TESTS & PRICING AUTOCALL
