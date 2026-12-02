@@ -1772,7 +1772,7 @@ elif selected_nav == "Signaux":
             "key": "rebond",
             "kpi_label": "Rebond",
             "title": "1. Rebond",
-            "desc": "Critère : Perf 3M < -15 % et Perf 1S > 0 %, triées par Perf 3M croissante — titres ayant corrigé qui amorcent un rebond.",
+            "desc": "Critère : Perf 3M < -15 % et Perf 1S > 0 % (triées par Perf 3M croissante).",
             "df": signals_data['rebond'],
             "cols": {
                 "name": "Nom",
@@ -1792,7 +1792,7 @@ elif selected_nav == "Signaux":
             "key": "mm200_discount",
             "kpi_label": "Décote MM200",
             "title": "2. Décote sur la MM200",
-            "desc": "Critère : Cours / MM200 - 1 < -10 % — point d'entrée potentiel sous la tendance long terme.",
+            "desc": "Critère : Cours / MM200 - 1 < -10 %.",
             "df": signals_data['mm200_discount'],
             "cols": {
                 "name": "Nom",
@@ -1812,7 +1812,7 @@ elif selected_nav == "Signaux":
             "key": "mm50_crossover",
             "kpi_label": "Croisement MM50",
             "title": "3. Croisement MM50",
-            "desc": "Critère : Cours au-dessus de la MM50, classés du croisement haussier le plus récent au plus ancien — confirme le rebond.",
+            "desc": "Critère : Cours > MM50 (triés du croisement haussier le plus récent au plus ancien).",
             "df": signals_data['mm50_crossover'],
             "cols": {
                 "name": "Nom",
@@ -1834,7 +1834,7 @@ elif selected_nav == "Signaux":
             "key": "drawdown_52w",
             "kpi_label": "Drawdown 52S",
             "title": "4. Drawdown 52 semaines",
-            "desc": "Critère : Drawdown actuel < -25 % depuis le plus haut 52 semaines — potentiel de rappel.",
+            "desc": "Critère : Drawdown actuel < -25 % depuis le plus haut 52 semaines.",
             "df": signals_data['drawdown_52w'],
             "cols": {
                 "name": "Nom",
@@ -1854,7 +1854,7 @@ elif selected_nav == "Signaux":
             "key": "high_dividend",
             "kpi_label": "Dividende > 5 %",
             "title": "5. Dividende > 5 %",
-            "desc": "Critère : Dividende estimé > 5 % — forward plus bas, coupon Autocall plus élevé.",
+            "desc": "Critère : Dividende estimé > 5 %.",
             "df": signals_data['high_dividend'],
             "cols": {
                 "name": "Nom",
