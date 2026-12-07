@@ -289,20 +289,21 @@ if selected_nav == "Univers d'Investissement":
 
     columns_mapping['implied_vol'] = vol_col_name
 
-    # Détection dynamique de la date de relevé pour le prix de Put 5Y 60%
-    put_col_name = "Put 5A 60% (%)"
-    if 'put_price_5y_60' in df_filtered.columns:
-        valid_puts = df_filtered[df_filtered['put_price_5y_60'].notna()]
-        if not valid_puts.empty:
-            p_date_val = valid_puts['put_price_date'].dropna().iloc[0] if 'put_price_date' in valid_puts.columns else ""
-            if p_date_val:
+    # Détection dynamique de la date de relevé pour les prix Put & Call 5Y 60%
+    option_col_names = []
+    for raw_col, base_label in (('put_price_5y_60', 'Put 5A 60%'), ('call_price_5y_60', 'Call 5A 60%')):
+        dyn_name = f"{base_label} (%)"
+        if raw_col in df_filtered.columns and 'put_price_date' in df_filtered.columns:
+            valid_dates = df_filtered.loc[df_filtered[raw_col].notna(), 'put_price_date'].dropna()
+            if not valid_dates.empty:
+                p_date_val = valid_dates.iloc[0]
                 try:
                     p_date_str = pd.to_datetime(p_date_val, dayfirst=True).strftime('%d/%m')
-                    put_col_name = f"Put 5A 60% ({p_date_str})"
+                    dyn_name = f"{base_label} ({p_date_str})"
                 except Exception:
-                    put_col_name = f"Put 5A 60% ({str(p_date_val)[:5]})"
-
-    columns_mapping['put_price_5y_60'] = put_col_name
+                    dyn_name = f"{base_label} ({str(p_date_val)[:5]})"
+        columns_mapping[raw_col] = dyn_name
+        option_col_names.append(dyn_name)
     cols_to_keep = [c for c in columns_mapping.keys() if c in df_filtered.columns]
     table_display = df_filtered[cols_to_keep].rename(columns=columns_mapping)
 
@@ -351,8 +352,9 @@ if selected_nav == "Univers d'Investissement":
         "Vol 3M (%)": st.column_config.NumberColumn(format="%.2f %%"),
         "Vol 1A (%)": st.column_config.NumberColumn(format="%.2f %%"),
         vol_col_name: st.column_config.NumberColumn(format="%.2f %%"),
-        put_col_name: st.column_config.NumberColumn(format="%.2f %%"),
+        **{col_nm: st.column_config.NumberColumn(format="%.2f %%") for col_nm in option_col_names},
         "Put 5A 60% (%)": st.column_config.NumberColumn(format="%.2f %%"),
+        "Call 5A 60% (%)": st.column_config.NumberColumn(format="%.2f %%"),
         "Div. Est. 2027 (%)": st.column_config.NumberColumn(format="%.2f %%"),
         "Max DD 1A (%)": st.column_config.NumberColumn(format="%.2f %%"),
         "Écart SMA 50 (%)": st.column_config.NumberColumn(format="%.2f %%"),

@@ -329,6 +329,7 @@ class ScreenerEngine:
         'vol_1y': 'Vol 1A (%)',
         'implied_vol': 'Vol Impli 11/11 PUT DEC26',
         'put_price_5y_60': 'Put 5A 60% (%)',
+        'call_price_5y_60': 'Call 5A 60% (%)',
         'div_2027_yield': 'Div. Est. 2027 (%)',
         'max_dd_1y': 'Max DD 1A (%)',
         'dist_sma50': 'Écart SMA 50 (%)',
