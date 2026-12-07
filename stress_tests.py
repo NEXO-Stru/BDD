@@ -33,12 +33,9 @@ def get_db_asset_defaults(asset_id, repo, assets_df, prices_pivot):
     elif pd.notna(info.get('last_price')) and float(info.get('last_price', 0)) > 0:
         s0 = float(info['last_price'])
 
-    # 2. Volatilité annualisée (priorité à la volatilité implicite si disponible)
+    # 2. Volatilité annualisée (historique 1 an, sinon vol_3y)
     vol = 0.20
-    if pd.notna(info.get('implied_vol')) and float(info.get('implied_vol', 0)) > 0:
-        raw_v = float(info['implied_vol'])
-        vol = raw_v / 100.0 if raw_v > 1.0 else raw_v
-    elif asset_id in prices_pivot.columns:
+    if asset_id in prices_pivot.columns:
         s_prices = prices_pivot[asset_id].dropna()
         if len(s_prices) >= 20:
             model = AssetAnalytics(asset_id, info, s_prices)
@@ -70,25 +67,13 @@ def get_db_asset_defaults(asset_id, repo, assets_df, prices_pivot):
 
     disp_name = f"{name} ({ticker})" if (ticker and ticker != 'nan') else name
 
-    is_implied_vol = bool(pd.notna(info.get('implied_vol')) and float(info.get('implied_vol', 0)) > 0)
-    impl_mat = str(info.get('implied_vol_mat', 'DEC26')).strip() if is_implied_vol else ""
-    impl_date = ""
-    if is_implied_vol and pd.notna(info.get('implied_vol_date')):
-        try:
-            impl_date = pd.to_datetime(info['implied_vol_date']).strftime('%d/%m/%Y')
-        except Exception:
-            impl_date = str(info['implied_vol_date']).strip()
-
     return {
         'nom': disp_name,
         's0': s0,
         'vol': vol,
         'div_yield': div_yield,
         'dec_val': dec_amount,
-        'dec_type': dec_type,
-        'is_implied_vol': is_implied_vol,
-        'impl_mat': impl_mat,
-        'impl_date': impl_date
+        'dec_type': dec_type
     }
 
 
@@ -245,10 +230,6 @@ def render_stress_tests_view(repo, assets_df, prices_pivot):
                                 dec_type_final = "PRICE_RETURN"
                                 dec_amount_final = 0.0
                                 div_yield_final = div_val / 100.0
-
-                        if db_params.get('is_implied_vol'):
-                            dt_note = f" au {db_params['impl_date']}" if db_params.get('impl_date') else ""
-                            st.caption(f"Volatilité issue du marché des options (Put ATM {db_params['impl_mat']}{dt_note}).")
 
                         nom_final = db_params['nom']
                     else:
@@ -665,10 +646,6 @@ def render_stress_tests_view(repo, assets_df, prices_pivot):
                             vol = st.number_input(f"Volatilité annualisée (%)", value=float(db_params['vol'] * 100.0), step=1.0, format="%.2f", key=f"st_vol_{i}_{asset_id}")
                         with c4:
                             yi = st.number_input(f"Dividende (%)", value=float(db_params['div_yield'] * 100.0), step=0.25, format="%.2f", key=f"st_yi_{i}_{asset_id}")
-
-                        if db_params.get('is_implied_vol'):
-                            dt_note = f" au {db_params['impl_date']}" if db_params.get('impl_date') else ""
-                            st.caption(f"Volatilité issue du marché des options (Put ATM {db_params['impl_mat']}{dt_note}).")
 
                         nom_final = db_params['nom']
                     else:

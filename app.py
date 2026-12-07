@@ -269,26 +269,6 @@ if selected_nav == "Univers d'Investissement":
     # Sélection et renommage des colonnes épurées
     columns_mapping = dict(ScreenerEngine.COLUMNS_MAPPING)
 
-    # Détection dynamique de la date et maturité en base pour l'en-tête de colonne
-    vol_col_name = "Vol Impli 11/11 PUT DEC26"
-    if 'implied_vol' in df_filtered.columns:
-        valid_vols = df_filtered[df_filtered['implied_vol'].notna()]
-        if not valid_vols.empty:
-            mat_val = str(valid_vols['implied_vol_mat'].dropna().iloc[0]).strip() if 'implied_vol_mat' in valid_vols.columns else ""
-            date_val = valid_vols['implied_vol_date'].dropna().iloc[0] if 'implied_vol_date' in valid_vols.columns else ""
-            date_str = ""
-            if date_val:
-                try:
-                    date_str = pd.to_datetime(date_val, dayfirst=True).strftime('%d/%m')
-                except Exception:
-                    date_str = str(date_val)[:5]
-            if date_str and mat_val:
-                vol_col_name = f"Vol Impli {date_str} PUT {mat_val}"
-            elif mat_val:
-                vol_col_name = f"Vol Impli PUT {mat_val}"
-
-    columns_mapping['implied_vol'] = vol_col_name
-
     # Détection dynamique de la date de relevé pour les prix Put & Call 5Y 60%
     option_col_names = []
     for raw_col, base_label in (('put_price_5y_60', 'Put 5A 60%'), ('call_price_5y_60', 'Call 5A 60%')):
@@ -351,7 +331,6 @@ if selected_nav == "Univers d'Investissement":
         "Perf 2A (%)": st.column_config.NumberColumn(format="%.2f %%"),
         "Vol 3M (%)": st.column_config.NumberColumn(format="%.2f %%"),
         "Vol 1A (%)": st.column_config.NumberColumn(format="%.2f %%"),
-        vol_col_name: st.column_config.NumberColumn(format="%.2f %%"),
         **{col_nm: st.column_config.NumberColumn(format="%.2f %%") for col_nm in option_col_names},
         "Put 5A 60% (%)": st.column_config.NumberColumn(format="%.2f %%"),
         "Call 5A 60% (%)": st.column_config.NumberColumn(format="%.2f %%"),
@@ -566,19 +545,6 @@ elif selected_nav == "Fiche Détaillée Actif":
             div27_amt, div27_full_str, div27_pair = _fmt_div_cell(2027)
             div28_amt, _, div28_pair = _fmt_div_cell(2028)
             div29_amt, _, div29_pair = _fmt_div_cell(2029)
-            
-            impl_val = asset_info.get('implied_vol')
-            impl_mat = asset_info.get('implied_vol_mat', 'DEC26')
-            if pd.isna(impl_mat) or not str(impl_mat).strip():
-                impl_mat = "DEC26"
-            impl_date = asset_info.get('implied_vol_date')
-            impl_date_fmt = ""
-            if pd.notna(impl_date) and str(impl_date).strip():
-                try:
-                    impl_date_fmt = pd.to_datetime(impl_date).strftime('%d/%m/%Y')
-                except Exception:
-                    impl_date_fmt = str(impl_date).strip()
-            impl_date_str = f" au {impl_date_fmt}" if impl_date_fmt else ""
 
             if dec_val is not None:
                 dec_val_pct = f"{dec_yield_pct:.2f}%".replace('.', ',') if dec_yield_pct != "N/A" else "N/A"
@@ -590,12 +556,6 @@ elif selected_nav == "Fiche Détaillée Actif":
                     f"<tr><td style='background-color:#143F6A; color:white; padding:10px; font-weight:bold; border: 1px solid white;'>Taux de dividende 2025 avec effet de réinvestissement</td>"
                     f"<td style='background-color:#e6e9ed; color:black; padding:10px; text-align:center; font-weight:bold; border: 1px solid white;'>{div_val_pct}</td></tr>\n"
                 )
-                if pd.notna(impl_val) and float(impl_val) > 0:
-                    impl_str = f"{float(impl_val):.2f}%".replace('.', ',')
-                    table_rows += (
-                        f"<tr><td style='background-color:#143F6A; color:white; padding:10px; font-weight:bold; border: 1px solid white;'>Volatilité Implicite Put ATM ({impl_mat}){impl_date_str}</td>"
-                        f"<td style='background-color:#f4f5f7; color:black; padding:10px; text-align:center; font-weight:bold; border: 1px solid white;'>{impl_str}</td></tr>\n"
-                    )
             else:
                 if div27_amt is not None:
                     div_lbl_single, div_val_single = "Dividende estimé 2027", div27_full_str
@@ -607,12 +567,6 @@ elif selected_nav == "Fiche Détaillée Actif":
                     f"<tr><td style='background-color:#143F6A; color:white; padding:10px; font-weight:bold; border: 1px solid white;'>{div_lbl_single}</td>"
                     f"<td style='background-color:#f4f5f7; color:black; padding:10px; text-align:center; font-weight:bold; border: 1px solid white;'>{div_val_single}</td></tr>\n"
                 )
-                if pd.notna(impl_val) and float(impl_val) > 0:
-                    impl_str = f"{float(impl_val):.2f}%".replace('.', ',')
-                    table_rows += (
-                        f"<tr><td style='background-color:#143F6A; color:white; padding:10px; font-weight:bold; border: 1px solid white;'>Volatilité Implicite Put ATM ({impl_mat}){impl_date_str}</td>"
-                        f"<td style='background-color:#e6e9ed; color:black; padding:10px; text-align:center; font-weight:bold; border: 1px solid white;'>{impl_str}</td></tr>\n"
-                    )
                 
             st.markdown(f"""
 <table style="width:100%; font-family:sans-serif; font-size:13px; margin-bottom: 20px; border-collapse: collapse; border: none;">
@@ -955,25 +909,12 @@ elif selected_nav == "Fiche Détaillée Actif":
                         "3 Mois": asset_model.perf(days=90) if has_prices else np.nan,
                         "YTD": asset_model.perf(ytd=True) if has_prices else np.nan,
                     }
-                    impl_val = asset_info.get('implied_vol')
-                    impl_mat = str(asset_info.get('implied_vol_mat', 'DEC26')).strip() if pd.notna(asset_info.get('implied_vol_mat')) else "DEC26"
-                    impl_date_raw = asset_info.get('implied_vol_date')
-                    impl_date_fmt = ""
-                    if pd.notna(impl_date_raw) and str(impl_date_raw).strip():
-                        try:
-                            impl_date_fmt = pd.to_datetime(impl_date_raw).strftime('%d/%m/%Y')
-                        except Exception:
-                            impl_date_fmt = str(impl_date_raw).strip()
-                    label_impl = f"Implicite ({impl_mat} - {impl_date_fmt})" if impl_date_fmt else f"Implicite ({impl_mat})"
-
                     vol_data_exp = {
                         "1 Mois": asset_model.vol(days=30) if has_prices else np.nan,
                         "3 Mois": asset_model.vol(days=90) if has_prices else np.nan,
                         "YTD": asset_model.vol(ytd=True) if has_prices else np.nan,
                         "1 An": asset_model.vol(days=365) if has_prices else np.nan,
                     }
-                    if pd.notna(impl_val) and float(impl_val) > 0:
-                        vol_data_exp[label_impl] = float(impl_val)
                     beta_data_exp = {
                         "1 An": asset_model.beta(days=365) if has_prices else np.nan,
                         "3 Ans": asset_model.beta(days=365*3) if has_prices else np.nan,
@@ -1013,25 +954,12 @@ elif selected_nav == "Fiche Détaillée Actif":
                 "YTD": asset_model.perf(ytd=True),
             }
 
-            impl_val = asset_info.get('implied_vol')
-            impl_mat = str(asset_info.get('implied_vol_mat', 'DEC26')).strip() if pd.notna(asset_info.get('implied_vol_mat')) else "DEC26"
-            impl_date_raw = asset_info.get('implied_vol_date')
-            impl_date_fmt = ""
-            if pd.notna(impl_date_raw) and str(impl_date_raw).strip():
-                try:
-                    impl_date_fmt = pd.to_datetime(impl_date_raw).strftime('%d/%m/%Y')
-                except Exception:
-                    impl_date_fmt = str(impl_date_raw).strip()
-            label_impl = f"Implicite ({impl_mat} - {impl_date_fmt})" if impl_date_fmt else f"Implicite ({impl_mat})"
-
             vol_data = {
                 "1 Mois": asset_model.vol(days=30),
                 "3 Mois": asset_model.vol(days=90),
                 "YTD": asset_model.vol(ytd=True),
                 "1 An": asset_model.vol(days=365),
             }
-            if pd.notna(impl_val) and float(impl_val) > 0:
-                vol_data[label_impl] = float(impl_val)
             
             beta_data = {
                 "1 An": asset_model.beta(days=365),
@@ -1068,10 +996,6 @@ elif selected_nav == "Fiche Détaillée Actif":
                     st.metric(label=lbl_date, value=f"{float(put_val):.2f} %".replace('.', ','))
                 else:
                     st.metric(label="Maturité 5 ans", value="N/A")
-
-            if pd.notna(impl_val) and float(impl_val) > 0:
-                date_note = f" au {impl_date_fmt}" if impl_date_fmt else ""
-                st.caption(f"Note : La volatilité implicite correspond au Put ATM de maturité {impl_mat}{date_note} (source Reuters/Bloomberg).")
 
             st.divider()
 
@@ -1388,22 +1312,6 @@ elif selected_nav == "Comparaison Multi-Actifs":
                     # Tableau synthétique côte à côte des actifs
                     st.markdown(f"**Synthèse des performances et risques depuis le point commun ({common_start_date.strftime('%d/%m/%Y')})**")
 
-                    vol_col_comp = "Vol Impli 11/11 PUT DEC26"
-                    valid_vols = assets_df[assets_df['implied_vol'].notna()] if 'implied_vol' in assets_df.columns else pd.DataFrame()
-                    if not valid_vols.empty:
-                        mat_val = str(valid_vols['implied_vol_mat'].dropna().iloc[0]).strip() if 'implied_vol_mat' in valid_vols.columns else ""
-                        date_val = valid_vols['implied_vol_date'].dropna().iloc[0] if 'implied_vol_date' in valid_vols.columns else ""
-                        date_str = ""
-                        if date_val:
-                            try:
-                                date_str = pd.to_datetime(date_val, dayfirst=True).strftime('%d/%m')
-                            except Exception:
-                                date_str = str(date_val)[:5]
-                        if date_str and mat_val:
-                            vol_col_comp = f"Vol Impli {date_str} PUT {mat_val}"
-                        elif mat_val:
-                            vol_col_comp = f"Vol Impli PUT {mat_val}"
-
                     summary_rows = []
                     for aid in valid_ids:
                         name_disp = [k for k, v in asset_options.items() if v == aid][0]
@@ -1415,13 +1323,7 @@ elif selected_nav == "Comparaison Multi-Actifs":
                         cummax = p_series.cummax()
                         dd_pct = float(((p_series - cummax) / cummax).min() * 100.0) if len(p_series) > 0 else np.nan
 
-                        # Volatilité Implicite si disponible en base
                         a_row = assets_df[assets_df['asset_id'] == aid]
-                        impl_val_comp = np.nan
-                        if not a_row.empty and 'implied_vol' in a_row.columns:
-                            iv = a_row['implied_vol'].iloc[0]
-                            if pd.notna(iv) and float(iv) > 0:
-                                impl_val_comp = float(iv)
 
                         # Prix du Put 5A 60% si disponible en base
                         put_val_comp = np.nan
@@ -1435,7 +1337,6 @@ elif selected_nav == "Comparaison Multi-Actifs":
                             "Dernier Cours": last_p,
                             "Performance Période": perf_pct,
                             "Volatilité Ann.": vol_pct,
-                            vol_col_comp: impl_val_comp,
                             "Put 5A 60% (%)": put_val_comp,
                             "Max Drawdown": dd_pct
                         })
@@ -1446,7 +1347,6 @@ elif selected_nav == "Comparaison Multi-Actifs":
                             'Dernier Cours': "{:.2f}",
                             'Performance Période': "{:+.2f} %",
                             'Volatilité Ann.': "{:.2f} %",
-                            vol_col_comp: "{:.2f} %",
                             'Put 5A 60% (%)': "{:.2f} %",
                             'Max Drawdown': "{:.2f} %"
                         }, na_rep="N/A"),
