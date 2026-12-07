@@ -1478,6 +1478,7 @@ elif selected_nav == "Comparaison Multi-Actifs":
 
                 # --- VARIABLES POUR LE PANIER & BENCHMARK ---
                 fig_basket = None
+                fig_basket_vol = None
                 fig_basket_bench_corr = None
                 fig_heatmap = None
                 fig_corr = None
@@ -1583,6 +1584,74 @@ elif selected_nav == "Comparaison Multi-Actifs":
                         if df_comp is not None:
                             st.markdown("<div class='section-title'>Tableau Comparatif Détaillé</div>", unsafe_allow_html=True)
                             st.dataframe(df_comp, hide_index=True, use_container_width=True)
+
+                        # Graphique de volatilité historique glissante du Panier (et du Benchmark)
+                        st.divider()
+                        st.markdown("<div class='section-title'>Volatilité Historique Glissante du Panier</div>", unsafe_allow_html=True)
+                        vol_windows = {
+                            "1 Mois (20j)": 20,
+                            "3 Mois (63j)": 63,
+                            "6 Mois (126j)": 126,
+                            "1 An (252j)": 252,
+                        }
+                        vol_win_label = st.radio(
+                            "Fenêtre de calcul :",
+                            options=list(vol_windows.keys()),
+                            index=3,
+                            horizontal=True,
+                            key="basket_vol_window"
+                        )
+                        vol_win_days = vol_windows[vol_win_label]
+
+                        basket_vol_series, bench_vol_series = basket_model.compute_rolling_volatility(
+                            window_days=vol_win_days,
+                            bench_base_100=bench_base_100
+                        )
+
+                        if not basket_vol_series.empty:
+                            fig_basket_vol = go.Figure()
+                            fig_basket_vol.add_trace(go.Scatter(
+                                x=basket_vol_series.index,
+                                y=basket_vol_series,
+                                mode='lines',
+                                name='Panier Équipondéré',
+                                line=dict(width=3, color='#FF9900')
+                            ))
+
+                            if bench_vol_series is not None and not bench_vol_series.empty:
+                                fig_basket_vol.add_trace(go.Scatter(
+                                    x=bench_vol_series.index,
+                                    y=bench_vol_series,
+                                    mode='lines',
+                                    name=f"Benchmark ({selected_bench_name})",
+                                    line=dict(width=2, color='#00d2ff', dash='dash')
+                                ))
+
+                            fig_basket_vol.update_layout(
+                                hovermode="x unified",
+                                height=400,
+                                margin=dict(l=0, r=0, t=30, b=0),
+                                yaxis_title="Volatilité Annualisée (%)",
+                                plot_bgcolor='white',
+                                paper_bgcolor='white',
+                                xaxis=dict(gridcolor='#e6e9ed'),
+                                yaxis=dict(gridcolor='#e6e9ed'),
+                                showlegend=True,
+                                legend=dict(
+                                    orientation="h",
+                                    yanchor="top",
+                                    y=-0.1,
+                                    xanchor="center",
+                                    x=0.5
+                                )
+                            )
+                            st.plotly_chart(fig_basket_vol, use_container_width=True)
+                        else:
+                            avail_days = max(0, len(basket_prices.dropna()) - 1)
+                            st.info(
+                                f"Historique insuffisant sur la période sélectionnée pour une fenêtre de {vol_win_days} jours "
+                                f"({avail_days} jours de rendement disponibles). Sélectionnez une fenêtre plus courte ou une période plus large."
+                            )
 
                 # --- ONGLET 3 : MATRICE DES CORRÉLATIONS ---
                 if comp_tab3 is not None:
@@ -1705,6 +1774,8 @@ elif selected_nav == "Comparaison Multi-Actifs":
                                     dfs_export["Matrice Corrélations"] = corr_matrix_named.reset_index().rename(columns={"index": "Actif"})
                                 if fig_basket is not None:
                                     figs_export["Panier Équipondéré"] = fig_basket
+                                if fig_basket_vol is not None:
+                                    figs_export["Volatilité Panier"] = fig_basket_vol
                                 if fig_basket_bench_corr is not None:
                                     figs_export["Corrélation Panier vs Benchmark"] = fig_basket_bench_corr
                                 if fig_heatmap is not None:

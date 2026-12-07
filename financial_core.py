@@ -874,6 +874,22 @@ class BasketAnalytics:
 
         return comp_df, bench_base_100, beta_disp, comb_ret
 
+    @staticmethod
+    def _rolling_ann_vol(price_series: pd.Series, window_days: int) -> pd.Series:
+        """Calcule la volatilité historique glissante annualisée (%) d'une série de prix."""
+        if price_series is None or price_series.empty:
+            return pd.Series(dtype=float)
+        rets = price_series.replace(0, np.nan).dropna().pct_change(fill_method=None).dropna()
+        if len(rets) < window_days:
+            return pd.Series(dtype=float)
+        return (rets.rolling(window=window_days, min_periods=window_days).std(ddof=1) * np.sqrt(252) * 100.0).dropna()
+
+    def compute_rolling_volatility(self, window_days: int = 252, bench_base_100: pd.Series = None) -> tuple:
+        """Calcule la volatilité historique glissante annualisée du panier et du benchmark optionnel."""
+        basket_vol_series = self._rolling_ann_vol(self.basket_prices, window_days)
+        bench_vol_series = self._rolling_ann_vol(bench_base_100, window_days) if bench_base_100 is not None else None
+        return basket_vol_series, bench_vol_series
+
 
 # ==============================================================================
 # 4b. COUCHE QUANTITATIVE : SignalsEngine
