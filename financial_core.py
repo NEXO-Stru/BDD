@@ -132,19 +132,20 @@ class UniverseRepository:
             except Exception:
                 pass
 
-            # Récupération automatique des derniers prix de put (5Y 60%) si la table existe
+            # Récupération automatique des derniers prix d'options (Put & Call 5Y 60%) si la table existe
             try:
-                query_put = """
+                query_opt = """
                     SELECT DISTINCT ON (asset_id) 
                         asset_id, 
                         put_price AS put_price_5y_60, 
+                        call_price AS call_price_5y_60,
                         date AS put_price_date
-                    FROM put_price
+                    FROM option_price
                     ORDER BY asset_id, date DESC
                 """
-                df_puts = pd.read_sql(query_put, conn)
-                if not df_puts.empty:
-                    df = df.merge(df_puts, on='asset_id', how='left')
+                df_opts = pd.read_sql(query_opt, conn)
+                if not df_opts.empty:
+                    df = df.merge(df_opts, on='asset_id', how='left')
                     df['put_price_date'] = pd.to_datetime(df['put_price_date']).dt.strftime('%d/%m/%Y')
             except Exception:
                 pass
@@ -287,14 +288,14 @@ class UniverseRepository:
         return df
 
     def get_put_price_history(self, asset_id: int) -> pd.DataFrame:
-        """Récupère l'historique temporel des prix de put 5Y 60% pour un actif donné."""
+        """Récupère l'historique temporel des prix d'options (Put & Call 5Y 60%) pour un actif donné."""
         if self.engine is None or not asset_id:
             return pd.DataFrame()
         try:
             with self.engine.connect() as conn:
                 query = f"""
-                    SELECT date, put_price 
-                    FROM put_price 
+                    SELECT date, put_price, call_price 
+                    FROM option_price 
                     WHERE asset_id = {int(asset_id)} 
                     ORDER BY date ASC
                 """
