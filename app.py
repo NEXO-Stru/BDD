@@ -630,11 +630,11 @@ elif selected_nav == "Fiche Détaillée Actif":
             st.markdown("""
             <div style="font-size:11px; margin-top:12px; color: #555;">
             <b style='text-decoration: underline;'>Légende :</b><br>
-            <span style="color:#28a745; font-weight:bold;">0-1 : Risque très faible</span> &nbsp;&nbsp;&nbsp; 
-            <span style="color:#85c13f; font-weight:bold;">1-2 : Risque faible</span> &nbsp;&nbsp;&nbsp; 
-            <span style="color:#ffc107; font-weight:bold;">2-3 : Risque modéré</span><br>
-            <span style="color:#fd7e14; font-weight:bold;">3-4 : Risque élevé</span> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
-            <span style="color:#dc3545; font-weight:bold;">4-5 : Risque très élevé</span>
+            <span style="color:#28a745; font-weight:bold;">1 - 1,8 : Risque très faible</span> &nbsp;&nbsp;&nbsp; 
+            <span style="color:#85c13f; font-weight:bold;">1,8 - 2,6 : Risque faible</span> &nbsp;&nbsp;&nbsp; 
+            <span style="color:#ffc107; font-weight:bold;">2,6 - 3,4 : Risque modéré</span><br>
+            <span style="color:#fd7e14; font-weight:bold;">3,4 - 4,2 : Risque élevé</span> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+            <span style="color:#dc3545; font-weight:bold;">4,2 - 5 : Risque très élevé</span>
             </div>
             """, unsafe_allow_html=True)
 

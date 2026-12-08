@@ -657,52 +657,52 @@ class DecrementAnalytics(AssetAnalytics):
 
     @staticmethod
     def score_volatilite(vol_pct) -> float:
-        """Calcule la note de risque Volatilité 1 An (0 à 5) - Calibration du 05/11."""
+        """Calcule la note de risque Volatilité 1 An (1 à 5) - Recalibrée sur [1, 5]."""
         if vol_pct == "N/A" or pd.isna(vol_pct) or vol_pct is None:
             return "N/A"
         try:
             x_vol = float(vol_pct)
             if x_vol <= 15.0:
-                return 0.0
+                return 1.0
             elif x_vol >= 40.0:
                 return 5.0
             else:
-                val = 8.68 - 14.53 * math.exp(-0.0343 * x_vol)
-                return max(0.0, min(5.0, val))
+                val = 7.944 - 11.624 * math.exp(-0.0343 * x_vol)
+                return max(1.0, min(5.0, val))
         except Exception:
             return "N/A"
 
     @staticmethod
     def score_yield(yield_pct) -> float:
-        """Calcule la note de risque Yield du décrément (0 à 5) - Calibration du 05/11."""
+        """Calcule la note de risque Yield du décrément (1 à 5) - Recalibrée sur [1, 5]."""
         if yield_pct == "N/A" or pd.isna(yield_pct) or yield_pct is None:
             return "N/A"
         try:
             x_yield = float(yield_pct)
             if x_yield <= 4.0:
-                return 0.0
+                return 1.0
             elif x_yield >= 6.90:
                 return 5.0
             else:
-                val = -0.69 + 0.0370 * math.exp(0.73 * x_yield)
-                return max(0.0, min(5.0, val))
+                val = 0.448 + 0.0296 * math.exp(0.73 * x_yield)
+                return max(1.0, min(5.0, val))
         except Exception:
             return "N/A"
 
     @staticmethod
     def score_ecart(ecart_pct) -> float:
-        """Calcule la note de risque Écart Dividende - Décrément (0 à 5) - Calibration du 05/11."""
+        """Calcule la note de risque Écart Dividende - Décrément (1 à 5) - Recalibrée sur [1, 5]."""
         if ecart_pct == "N/A" or pd.isna(ecart_pct) or ecart_pct is None:
             return "N/A"
         try:
             x_ecart = float(ecart_pct)
             if x_ecart >= 1.0:
-                return 0.0
+                return 1.0
             elif x_ecart <= -4.5:
                 return 5.0
             else:
-                val = -1.57 + 2.04 * math.exp(-0.26 * x_ecart)
-                return max(0.0, min(5.0, val))
+                val = -0.256 + 1.632 * math.exp(-0.26 * x_ecart)
+                return max(1.0, min(5.0, val))
         except Exception:
             return "N/A"
 
@@ -710,18 +710,18 @@ class DecrementAnalytics(AssetAnalytics):
     def color_score(score) -> str:
         if score == "N/A" or pd.isna(score):
             return "gray"
-        if score <= 1:
+        if score <= 1.8:
             return "#28a745"   # Risque très faible (Vert)
-        if score <= 2:
+        if score <= 2.6:
             return "#85c13f"   # Risque faible (Vert clair)
-        if score <= 3:
+        if score <= 3.4:
             return "#ffc107"   # Risque modéré (Jaune)
-        if score <= 4:
+        if score <= 4.2:
             return "#fd7e14"   # Risque élevé (Orange)
         return "#dc3545"       # Risque très élevé (Rouge)
 
     def compute_nexo_scores(self) -> dict:
-        """Calcule les 3 notes de risque NEXO™ (formules calibrées du 05/11)."""
+        """Calcule les 3 notes de risque NEXO™ (échelle calibrée de 1 à 5)."""
         # 1. Note Volatilité (1 An)
         vol_1y = self.vol(days=365)
         if pd.isna(vol_1y) or vol_1y == "N/A":
