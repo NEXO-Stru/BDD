@@ -114,13 +114,12 @@ class UniverseRepository:
             df.loc[df['sector'].str.contains('multi', case=False, na=False), 'sector'] = 'Multi-secteurs'
             df.loc[df['sector'].str.contains('diversifi', case=False, na=False), 'sector'] = 'Multi-secteurs'
 
-            # Récupération automatique des derniers prix d'options (Put & Call 5Y 60%) si la table existe
+            # Récupération automatique des derniers prix de put (5Y 60%) si la table existe
             try:
                 query_opt = """
                     SELECT DISTINCT ON (asset_id) 
                         asset_id, 
                         put_price AS put_price_5y_60, 
-                        call_price AS call_price_5y_60,
                         date AS put_price_date
                     FROM option_price
                     ORDER BY asset_id, date DESC
@@ -270,13 +269,13 @@ class UniverseRepository:
         return df
 
     def get_put_price_history(self, asset_id: int) -> pd.DataFrame:
-        """Récupère l'historique temporel des prix d'options (Put & Call 5Y 60%) pour un actif donné."""
+        """Récupère l'historique temporel des prix de put 5Y 60% pour un actif donné."""
         if self.engine is None or not asset_id:
             return pd.DataFrame()
         try:
             with self.engine.connect() as conn:
                 query = f"""
-                    SELECT date, put_price, call_price 
+                    SELECT date, put_price 
                     FROM option_price 
                     WHERE asset_id = {int(asset_id)} 
                     ORDER BY date ASC
@@ -310,7 +309,6 @@ class ScreenerEngine:
         'vol_3m': 'Vol 3M (%)',
         'vol_1y': 'Vol 1A (%)',
         'put_price_5y_60': 'Put 5A 60% (%)',
-        'call_price_5y_60': 'Call 5A 60% (%)',
         'div_2027_yield': 'Div. Est. 2027 (%)',
         'max_dd_1y': 'Max DD 1A (%)',
         'dist_sma50': 'Écart SMA 50 (%)',
