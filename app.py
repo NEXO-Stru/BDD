@@ -25,7 +25,17 @@ from financial_core import (
     create_nexo_presentation_pptx,
     extract_decrement,
     color_score,
-    render_classic_corr_table
+    render_classic_corr_table,
+    resolve_db_url,
+    make_display_name,
+    series_perf_ann,
+    series_vol,
+    series_max_drawdown,
+    series_sharpe,
+    series_corr,
+    period_vol,
+    period_drawdown,
+    rolling_vol_series
 )
 
 # 1. Configuration de la page
@@ -141,30 +151,15 @@ if not check_password():
     st.stop()  # Bloque tout le reste du script tant que le mot de passe n'est pas validé.
 
 @st.cache_resource
-def init_connection():
-    db_url = None
-    try:
-        if "SUPABASE_DB_URL" in st.secrets:
-            db_url = st.secrets["SUPABASE_DB_URL"]
-    except Exception:
-        pass
-
-    if not db_url:
-        load_dotenv()
-        db_url = os.getenv("SUPABASE_DB_URL")
-        
+def init_repo():
+    db_url = resolve_db_url(st.secrets)
     if not db_url:
         st.error("**Configuration manquante :** La variable `SUPABASE_DB_URL` est introuvable.")
         st.info("Veuillez vous rendre dans les paramètres de l'application Streamlit Cloud (Settings > Secrets) et renseigner `SUPABASE_DB_URL`.")
         st.stop()
-        
-    if db_url and db_url.startswith("postgres://"):
-        db_url = db_url.replace("postgres://", "postgresql://", 1)
-        
-    return create_engine(db_url)
+    return UniverseRepository(db_url=db_url)
 
-engine = init_connection()
-repo = UniverseRepository(engine=engine)
+repo = init_repo()
 
 # 2. Récupération et mise en cache des données
 @st.cache_data(ttl=3600*24)
@@ -184,7 +179,7 @@ with st.spinner("Chargement des données en cours..."):
     prices_pivot = load_all_prices()
     
     # Ajout du display_name pour la recherche (avant le merge des métriques !)
-    assets_df['display_name'] = assets_df['name'].fillna('Inconnu') + " (" + assets_df['ticker_bloomberg'].fillna('') + ")"
+    assets_df['display_name'] = make_display_name(assets_df)
     
     # Synchronisation du repository avec les données chargées en cache Streamlit
     repo.load_all(assets_df=assets_df, prices_pivot=prices_pivot)
@@ -686,57 +681,12 @@ elif selected_nav == "Fiche Détaillée Actif":
                 sharpes = [asset_model.sharpe_ratio(365*10), asset_model.sharpe_ratio(365*5), asset_model.sharpe_ratio(365)]
                 drawdowns = [asset_model.max_drawdown(365*10), asset_model.max_drawdown(365*5), asset_model.max_drawdown(365)]
                 
-                def get_bench_perf_ann(days):
-                    if benchmark_prices is None or benchmark_prices.empty: return np.nan
-                    cutoff = benchmark_prices.index.max() - pd.Timedelta(days=days)
-                    p = benchmark_prices[benchmark_prices.index >= cutoff]
-                    if len(p) < 2: return np.nan
-                    tot = (p.iloc[-1] / p.iloc[0]) - 1
-                    years = days/365
-                    if years <= 1: return tot * 100
-                    return ((1 + tot)**(1/years) - 1) * 100
-
-                def get_bench_vol(days):
-                    if benchmark_prices is None or benchmark_prices.empty: return np.nan
-                    cutoff = benchmark_prices.index.max() - pd.Timedelta(days=days)
-                    p = benchmark_prices[benchmark_prices.index >= cutoff]
-                    if len(p) < 2: return np.nan
-                    rets = p.pct_change().dropna()
-                    return rets.std() * np.sqrt(252) * 100
-                    
-                def get_bench_max_drawdown(days):
-                    if benchmark_prices is None or benchmark_prices.empty: return np.nan
-                    cutoff = benchmark_prices.index.max() - pd.Timedelta(days=days)
-                    p = benchmark_prices[benchmark_prices.index >= cutoff]
-                    if len(p) < 2: return np.nan
-                    roll_max = p.cummax()
-                    dd = (p - roll_max) / roll_max
-                    return dd.min() * 100
-                    
-                def get_bench_sharpe(days):
-                    if benchmark_prices is None or benchmark_prices.empty: return np.nan
-                    ret = get_bench_perf_ann(days)
-                    v = get_bench_vol(days)
-                    if pd.isna(ret) or pd.isna(v) or v == 0: return np.nan
-                    return ret / v
-                    
-                def get_correlation(days):
-                    if benchmark_prices is None or benchmark_prices.empty: return np.nan
-                    common = asset_prices.index.intersection(benchmark_prices.index)
-                    cutoff = common.max() - pd.Timedelta(days=days)
-                    common = common[common >= cutoff]
-                    if len(common) < 2: return np.nan
-                    ret_a = asset_prices.loc[common].pct_change().dropna()
-                    ret_b = benchmark_prices.loc[common].pct_change().dropna()
-                    if len(ret_a) < 2: return np.nan
-                    return ret_a.corr(ret_b) * 100
-
                 if benchmark_prices is not None:
-                    bench_perfs = [get_bench_perf_ann(365*10), get_bench_perf_ann(365*5), get_bench_perf_ann(365)]
-                    bench_vols = [get_bench_vol(365*10), get_bench_vol(365*5), get_bench_vol(365)]
-                    bench_sharpes = [get_bench_sharpe(365*10), get_bench_sharpe(365*5), get_bench_sharpe(365)]
-                    bench_drawdowns = [get_bench_max_drawdown(365*10), get_bench_max_drawdown(365*5), get_bench_max_drawdown(365)]
-                    corrs = [get_correlation(365*10), get_correlation(365*5), get_correlation(365)]
+                    bench_perfs = [series_perf_ann(benchmark_prices, 365*10), series_perf_ann(benchmark_prices, 365*5), series_perf_ann(benchmark_prices, 365)]
+                    bench_vols = [series_vol(benchmark_prices, 365*10), series_vol(benchmark_prices, 365*5), series_vol(benchmark_prices, 365)]
+                    bench_sharpes = [series_sharpe(benchmark_prices, 365*10), series_sharpe(benchmark_prices, 365*5), series_sharpe(benchmark_prices, 365)]
+                    bench_drawdowns = [series_max_drawdown(benchmark_prices, 365*10), series_max_drawdown(benchmark_prices, 365*5), series_max_drawdown(benchmark_prices, 365)]
+                    corrs = [series_corr(asset_prices, benchmark_prices, 365*10), series_corr(asset_prices, benchmark_prices, 365*5), series_corr(asset_prices, benchmark_prices, 365)]
 
                     table_html = f"""
 <table style="width:100%; font-family:sans-serif; font-size:12px; text-align:center; margin-top: 15px; border-collapse: collapse; border: none;">
@@ -1314,10 +1264,8 @@ elif selected_nav == "Comparaison Multi-Actifs":
                         p_series = compare_prices_common[aid].dropna()
                         last_p = float(p_series.iloc[-1])
                         perf_pct = float((p_series.iloc[-1] / p_series.iloc[0] - 1.0) * 100.0)
-                        rets = p_series.pct_change().dropna()
-                        vol_pct = float(rets.std() * np.sqrt(252) * 100.0) if len(rets) > 1 else np.nan
-                        cummax = p_series.cummax()
-                        dd_pct = float(((p_series - cummax) / cummax).min() * 100.0) if len(p_series) > 0 else np.nan
+                        vol_pct = period_vol(p_series)
+                        dd_pct = period_drawdown(p_series)
 
                         a_row = assets_df[assets_df['asset_id'] == aid]
 
@@ -1356,8 +1304,7 @@ elif selected_nav == "Comparaison Multi-Actifs":
                     for aid in valid_ids:
                         name_disp = [k for k, v in asset_options.items() if v == aid][0]
                         clean_prices = compare_prices_common[aid].replace(0, np.nan).dropna()
-                        asset_returns = clean_prices.pct_change()
-                        roll_vol = asset_returns.rolling(window=252, min_periods=252).std() * np.sqrt(252) * 100
+                        roll_vol = rolling_vol_series(clean_prices, window=252)
                         
                         fig_vol_comp.add_trace(go.Scatter(
                             x=roll_vol.index, y=roll_vol, mode='lines', name=name_disp, line=dict(width=1.5)

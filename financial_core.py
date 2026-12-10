@@ -30,6 +30,31 @@ from pptx.dml.color import RGBColor
 from dotenv import load_dotenv
 
 
+def resolve_db_url(secrets=None) -> str | None:
+    """Résout l'URL de connexion Supabase : secrets Streamlit d'abord, puis .env / variables
+    d'environnement. Normalise le schéma postgres:// en postgresql://."""
+    db_url = None
+    if secrets is not None:
+        try:
+            db_url = secrets.get("SUPABASE_DB_URL")
+        except Exception:
+            pass
+
+    if not db_url:
+        load_dotenv()
+        db_url = os.getenv("SUPABASE_DB_URL")
+
+    if db_url and db_url.startswith("postgres://"):
+        db_url = db_url.replace("postgres://", "postgresql://", 1)
+
+    return db_url
+
+
+def make_display_name(assets_df: pd.DataFrame) -> pd.Series:
+    """Construit la colonne display_name utilisée pour la recherche (Nom + Ticker)."""
+    return assets_df['name'].fillna('Inconnu') + " (" + assets_df['ticker_bloomberg'].fillna('') + ")"
+
+
 # ==============================================================================
 # 1. COUCHE DONNÉES : UniverseRepository
 # ==============================================================================
@@ -88,16 +113,13 @@ class UniverseRepository:
         'RUSSIA': 'MSCI EM Index', 'RUSSIE': 'MSCI EM Index'
     }
 
-    def __init__(self, db_url: str = None, engine=None):
+    def __init__(self, db_url: str = None, engine=None, secrets=None):
         if engine is not None:
             self.engine = engine
             self.db_url = str(engine.url) if hasattr(engine, 'url') else None
         else:
             if not db_url:
-                load_dotenv()
-                db_url = os.getenv("SUPABASE_DB_URL")
-            if db_url and db_url.startswith("postgres://"):
-                db_url = db_url.replace("postgres://", "postgresql://", 1)
+                db_url = resolve_db_url(secrets)
             self.db_url = db_url
             self.engine = create_engine(self.db_url) if self.db_url else None
 
@@ -190,9 +212,7 @@ class UniverseRepository:
             self.prices_pivot = self.fetch_prices_from_db()
 
         if 'display_name' not in self.assets_df.columns:
-            self.assets_df['display_name'] = (
-                self.assets_df['name'].fillna('Inconnu') + " (" + self.assets_df['ticker_bloomberg'].fillna('') + ")"
-            )
+            self.assets_df['display_name'] = make_display_name(self.assets_df)
 
     def get_asset_info(self, asset_id, assets_df: pd.DataFrame = None) -> dict:
         target_df = assets_df if assets_df is not None else self.assets_df
@@ -745,17 +765,6 @@ class DecrementAnalytics(AssetAnalytics):
             'color_ecart': self.color_score(note_ecart)
         }
 
-    def to_stress_test_payload(self) -> dict:
-        """Prépare la charge utile pour alimentation directe de monte_carlo_2.py."""
-        vol_val = self.vol(days=252)
-        return {
-            'niveau_initial': self.current_price,
-            'decrement_annuel': self.dec_val if self.dec_val else 0.0,
-            'vol': (vol_val / 100.0) if pd.notna(vol_val) else 0.20,
-            'dividend_yield': float(self.dividend_yield) if pd.notna(self.dividend_yield) else 0.03,
-            'nom': self.asset_name
-        }
-
 
 # ==============================================================================
 # 4. COUCHE QUANTITATIVE : BasketAnalytics
@@ -1271,3 +1280,65 @@ def render_classic_corr_table(corr_df: pd.DataFrame, assets_df: pd.DataFrame = N
     html.append('<div style="font-size: 11px; color: #64748b; margin-top: 8px; text-align: right;">Matrice des corrélations de Pearson (-1.00 à +1.00) calculées sur la base des rendements quotidiens communs.</div>')
     html.append('</div>')
     return ''.join(html)
+
+
+# ==============================================================================
+# 7. MÉTRIQUES SUR SÉRIES BRUTES (déplacées depuis app.py — code strictement identique)
+# ==============================================================================
+
+def series_perf_ann(prices: pd.Series, days: int):
+    if prices is None or prices.empty: return np.nan
+    cutoff = prices.index.max() - pd.Timedelta(days=days)
+    p = prices[prices.index >= cutoff]
+    if len(p) < 2: return np.nan
+    tot = (p.iloc[-1] / p.iloc[0]) - 1
+    years = days/365
+    if years <= 1: return tot * 100
+    return ((1 + tot)**(1/years) - 1) * 100
+
+def series_vol(prices: pd.Series, days: int):
+    if prices is None or prices.empty: return np.nan
+    cutoff = prices.index.max() - pd.Timedelta(days=days)
+    p = prices[prices.index >= cutoff]
+    if len(p) < 2: return np.nan
+    rets = p.pct_change().dropna()
+    return rets.std() * np.sqrt(252) * 100
+
+def series_max_drawdown(prices: pd.Series, days: int):
+    if prices is None or prices.empty: return np.nan
+    cutoff = prices.index.max() - pd.Timedelta(days=days)
+    p = prices[prices.index >= cutoff]
+    if len(p) < 2: return np.nan
+    roll_max = p.cummax()
+    dd = (p - roll_max) / roll_max
+    return dd.min() * 100
+
+def series_sharpe(prices: pd.Series, days: int):
+    if prices is None or prices.empty: return np.nan
+    ret = series_perf_ann(prices, days)
+    v = series_vol(prices, days)
+    if pd.isna(ret) or pd.isna(v) or v == 0: return np.nan
+    return ret / v
+
+def series_corr(asset_prices: pd.Series, benchmark_prices: pd.Series, days: int):
+    if benchmark_prices is None or benchmark_prices.empty: return np.nan
+    common = asset_prices.index.intersection(benchmark_prices.index)
+    cutoff = common.max() - pd.Timedelta(days=days)
+    common = common[common >= cutoff]
+    if len(common) < 2: return np.nan
+    ret_a = asset_prices.loc[common].pct_change().dropna()
+    ret_b = benchmark_prices.loc[common].pct_change().dropna()
+    if len(ret_a) < 2: return np.nan
+    return ret_a.corr(ret_b) * 100
+
+def period_vol(p_series: pd.Series) -> float:
+    rets = p_series.pct_change().dropna()
+    return float(rets.std() * np.sqrt(252) * 100.0) if len(rets) > 1 else np.nan
+
+def period_drawdown(p_series: pd.Series) -> float:
+    cummax = p_series.cummax()
+    return float(((p_series - cummax) / cummax).min() * 100.0) if len(p_series) > 0 else np.nan
+
+def rolling_vol_series(p_series: pd.Series, window: int = 252) -> pd.Series:
+    asset_returns = p_series.pct_change()
+    return asset_returns.rolling(window=window, min_periods=window).std() * np.sqrt(252) * 100
