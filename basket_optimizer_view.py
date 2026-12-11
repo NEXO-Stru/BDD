@@ -29,8 +29,7 @@ def render_basket_optimizer_view(repo, assets_df, prices_pivot):
     st.markdown(
         "Classement des paniers équipondérés par **prime de put panier indicative** : "
         "le score combine les primes de put 5A 60% des actions (données de marché) avec la "
-        "structure de corrélation historique de leurs rendements quotidiens. "
-        "**Plus le score est élevé, plus le coupon vendable sur un produit structuré est élevé.**"
+        "structure de corrélation historique de leurs rendements quotidiens."
     )
 
     optimizer = BasketPutOptimizer(assets_df, prices_pivot)
@@ -119,7 +118,7 @@ def render_basket_optimizer_view(repo, assets_df, prices_pivot):
     col_n, col_k = st.columns(2)
     with col_n:
         n_assets = st.slider(
-            "Taille du panier (N)",
+            "Taille du panier",
             min_value=2,
             max_value=max(2, max_n),
             value=min(8, max(2, max_n)),
@@ -127,7 +126,7 @@ def render_basket_optimizer_view(repo, assets_df, prices_pivot):
         )
     with col_k:
         top_k = st.slider(
-            "Nombre de paniers affichés (top-K)",
+            "Nombre de paniers affichés",
             min_value=1,
             max_value=50,
             value=10,
@@ -136,12 +135,9 @@ def render_basket_optimizer_view(repo, assets_df, prices_pivot):
 
     nb_comb = BasketPutOptimizer.count_baskets(len(pool_ids), n_assets)
     if nb_comb <= MAX_EXHAUSTIVE_COMBINATIONS:
-        st.caption(f"**{nb_comb:,}** paniers possibles — énumération exhaustive du classement.".replace(",", " "))
+        st.caption(f"**{nb_comb:,}** paniers possibles.".replace(",", " "))
     else:
-        st.caption(
-            f"**{nb_comb:,}** paniers possibles — au-delà du seuil d'énumération, "
-            f"repli sur une heuristique gloutonne améliorée par échanges locaux.".replace(",", " ")
-        )
+        st.caption(f"**{nb_comb:,}** paniers possibles — heuristique gloutonne.".replace(",", " "))
 
     if len(pool_ids) < n_assets:
         st.warning(f"Le pool ({len(pool_ids)} actions) est plus petit que la taille de panier demandée ({n_assets}).")
@@ -213,50 +209,44 @@ def render_basket_optimizer_view(repo, assets_df, prices_pivot):
 
     # Classement
     st.markdown("<div class='section-title'>Classement des paniers (score décroissant)</div>", unsafe_allow_html=True)
-    display_cols = ['rang', 'score_put_panier', 'borne_haute_somme_primes',
-                    'taux_diversification', 'corr_moyenne_panier', 'n_actifs', 'composantes']
+    results_display = results.copy()
+    results_display['composantes'] = results['asset_ids'].apply(
+        lambda ids: " + ".join(str(id_to_disp.get(a, a)).split(' (')[0] for a in ids)
+    )
+    display_cols = ['rang', 'score_put_panier', 'corr_moyenne_panier', 'n_actifs', 'composantes']
     st.dataframe(
-        results[display_cols].style.format({
+        results_display[display_cols].style.format({
             'score_put_panier': "{:.3f} %",
-            'borne_haute_somme_primes': "{:.3f} %",
-            'taux_diversification': "{:.3f}",
             'corr_moyenne_panier': "{:.3f}",
         }, na_rep="N/A"),
         use_container_width=True,
         hide_index=True,
-        height=min(35 + 35 * len(results), 420)
+        height=min(35 + 35 * len(results), 420),
+        column_config={
+            'composantes': st.column_config.TextColumn("Composantes", width="large"),
+        }
     )
-    st.caption(
-        "**Score** = prime de put panier indicative (1/N · sqrt(Σputᵢ² + 2Σρᵢⱼ·putᵢ·putⱼ)) · "
-        "**Borne haute** = moyenne des primes (atteinte si toutes corrélations = 1) · "
-        "**Taux de diversification** = Score / Borne haute."
-    )
+    st.caption("**Score** = prime de put panier indicative (1/N · sqrt(Σputᵢ² + 2Σρᵢⱼ·putᵢ·putⱼ))")
 
     # --------------------------------------------------------------------------
     # 5. FICHE DÉTAIL D'UN PANIER
     # --------------------------------------------------------------------------
     st.markdown("<div class='section-title'>Détail d'un panier</div>", unsafe_allow_html=True)
     options = [
-        f"N°{int(r['rang'])} — score {r['score_put_panier']:.3f}% — {r['composantes'][:80]}"
-        for _, r in results.iterrows()
+        f"N°{int(r['rang'])} — score {r['score_put_panier']:.3f}% — {r['composantes'][:90]}"
+        for _, r in results_display.iterrows()
     ]
     choice = st.selectbox("Panier :", options=options, key="basket_opt_detail_choice")
     chosen_rank = options.index(choice) + 1
     row = results[results['rang'] == chosen_rank].iloc[0]
     chosen_ids = row['asset_ids']
 
-    col_d1, col_d2, col_d3, col_d4 = st.columns(4)
+    col_d1, col_d2 = st.columns(2)
     col_d1.metric("Score put panier", f"{row['score_put_panier']:.3f} %")
-    col_d2.metric("Borne haute (somme des primes / N)", f"{row['borne_haute_somme_primes']:.3f} %")
-    col_d3.metric("Taux de diversification", f"{row['taux_diversification']:.3f}")
-    col_d4.metric("Corrélation moyenne", f"{row['corr_moyenne_panier']:.3f}")
+    col_d2.metric("Corrélation moyenne", f"{row['corr_moyenne_panier']:.3f}")
 
-    detail_df = pd.DataFrame({
-        'Action': [id_to_disp.get(a, str(a)) for a in chosen_ids],
-        'Prime put 5A 60% (%)': row['primes'],
-    })
-    st.dataframe(detail_df.style.format({'Prime put 5A 60% (%)': "{:.2f}"}), hide_index=True,
-                 use_container_width=True)
+    noms = [str(id_to_disp.get(a, a)).split(' (')[0] for a in chosen_ids]
+    st.markdown("**" + " · ".join(noms) + "**")
 
     # Matrice de corrélation du panier (composantes seules)
     corr_named = corr.loc[chosen_ids, chosen_ids].rename(index=id_to_disp, columns=id_to_disp)
