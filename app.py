@@ -204,7 +204,8 @@ nav_options = [
     "Fiche Détaillée Actif",
     "Comparaison Multi-Actifs",
     "Stress Tests & Pricing",
-    "Backtest Historique"
+    "Backtest Historique",
+    "Optimisateur de Basket"
 ]
 
 selected_nav = st.sidebar.radio(
@@ -1869,3 +1870,11 @@ elif selected_nav == "Stress Tests & Pricing":
 elif selected_nav == "Backtest Historique":
     from backtest_view import render_backtest_view
     render_backtest_view(repo, assets_df, prices_pivot)
+
+
+# ==============================================================================
+# MODULE 6 : OPTIMISATEUR DE BASKET (put panier indicative)
+# ==============================================================================
+elif selected_nav == "Optimisateur de Basket":
+    from basket_optimizer_view import render_basket_optimizer_view
+    render_basket_optimizer_view(repo, assets_df, prices_pivot)
