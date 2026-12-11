@@ -17,10 +17,7 @@ BasketPutOptimizer (basket_put_engine.py) — aucun calcul ne vit ici.
 import pandas as pd
 import streamlit as st
 
-from basket_put_engine import (
-    BasketPutOptimizer,
-    MAX_EXHAUSTIVE_COMBINATIONS,
-)
+from basket_put_engine import BasketPutOptimizer
 from financial_core import render_classic_corr_table
 
 
@@ -134,10 +131,7 @@ def render_basket_optimizer_view(repo, assets_df, prices_pivot):
         )
 
     nb_comb = BasketPutOptimizer.count_baskets(len(pool_ids), n_assets)
-    if nb_comb <= MAX_EXHAUSTIVE_COMBINATIONS:
-        st.caption(f"**{nb_comb:,}** paniers possibles.".replace(",", " "))
-    else:
-        st.caption(f"**{nb_comb:,}** paniers possibles — heuristique gloutonne.".replace(",", " "))
+    st.caption(f"**{nb_comb:,}** paniers possibles.".replace(",", " "))
 
     if len(pool_ids) < n_assets:
         st.warning(f"Le pool ({len(pool_ids)} actions) est plus petit que la taille de panier demandée ({n_assets}).")
