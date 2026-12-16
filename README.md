@@ -50,6 +50,32 @@ La navigation de `app.py` propose les écrans suivants :
 
 Les rapports Excel et PowerPoint sont généralement créés en mémoire et proposés au téléchargement dans l’interface. Les présentations NEXO utilisent les modèles `template_nexo.pptx` et `template_nexo_benchmark.pptx`.
 
+## Méthodes mathématiques et quantitatives
+
+Les calculs financiers sont principalement regroupés dans `financial_core.py`, `monte_carlo_engine.py`, `backtest_engine.py` et `basket_put_engine.py`.
+
+| Domaine | Méthodes implémentées |
+| --- | --- |
+| Performances historiques | Performances simples sur 1 semaine, 1 mois, 3 mois, YTD, 1 an et 2 ans ; performance annualisée \( ((P_t/P_0)^{1/annees}-1) \times 100 \). |
+| Volatilité et risque | Rendements quotidiens simples, volatilité annualisée \( \sigma_jour \times \sqrt{252} \times 100 \), volatilité glissante sur 252 séances, maximum drawdown sur une fenêtre ou sur l’historique complet. |
+| Exposition au marché | Bêta par covariance des rendements actifs / benchmark divisée par la variance du benchmark ; corrélation de Pearson des rendements ; corrélation mesurée sur les dates communes. |
+| Ratios et indicateurs | Sharpe simplifié \( performance\ annualisee / volatilite\ annualisee \), moyennes mobiles 50 et 200 séances, écart relatif au cours, croisement haussier de la MM50 et date du dernier croisement. |
+| Signals sur l’univers | Rebond 3M / 1S, décote sur MM200, croisement MM50, drawdown sous -25 % sur 52 semaines, rendement dividende estimé supérieur à 5 %. |
+| Basket de paires / corrélations | Normalisation base 100 à la date commune, panier équipondéré, performance, volatilité annualisée, bêta, drawdown et matrice de corrélation historique. |
+| Optimisation de paniers | Prime de put panier indicatrice \( 1/N \times \sqrt{\sum_i p_i^2 + 2\sum_{i<j}\rho_{ij}p_ip_j} \), énumération exhaustive ou repli glouton, score décroissant, corrélation moyenne et contrôle PSD. |
+| Matrices de corrélation | Réparation de Higham par projections alternées pour obtenir la matrice de corrélation semi-définie positive la plus proche au sens de la norme de Frobenius. |
+| Monte Carlo | Génération de trajectoires normales standard, mouvements géométriques browniens avec dérive, volatilité et dividende, régimes de marché dynamiques, tirages appariés et seed reproductible. |
+| Indices à décrément | Simulation continue en pourcentage du décrément, décrément fixe en points avec plancher à zéro, ainsi que variantes Price Return et Total Return. |
+| Produits Athéna | Barrières de rappel programmées, période de non-call, dégressivité et barrière de protection finale. Le coupon est versé en totalité au rappel avec effet mémoire automatique. |
+| Produits Phoenix | Barrières de rappel et de coupon distinctes, coupons périodiques, mémoire optionnelle des coupons, remboursement du capital à maturité et barrières PDI. |
+| Flux et valorisation | Actualisation des flux à un taux choisi, TRI / IRR par trajectoire résolu exactement par Newton-Raphson vectorisé, fair value moyenne et distribution des remboursements. |
+| Résultats Monte Carlo | Probabilité de rappel, duration moyenne, taux de coupons encaissés, efficacité de la mémoire, PDI, perte en capital moyenne/min/max/médiane, TRI moyen/médian/min/max/P10/P90 et quantiles du spot final. |
+| Backtest historique roulant | Conversion des cours en performances depuis un strike standard, minimum ou moyen ; Worst-of, médiane ou moyenne du panier ; observations mensuelles/trimestrielles. |
+| Règlements du backtest | Rappels anticipés avec barrières dégressives, coupons garantis/mémoire/sans mémoire, protection finale PDI, échéance Worst-of, oxygène, participation, cap et perte en capital proportionnelle. |
+| Statistiques de backtest | Minimum, maximum, médiane et moyenne des rendements, écart-type, proportion sans perte de capital, remboursement moyen en cas de perte, average life et proportion de produits encore en vie. |
+
+Dans les simulations, les paramètres numériques sont exprimés en pourcentage du nominal ou en niveaux selon le produit. Les trajectoires sous-jacentes sont calculées sur une base annuelle de 252 séances. Les valeurs moyennes, médianes, P10/P90 et les probabilités présentées sont des statistiques empiriques sur les trajectoires simulées ou sur les lancements historiques testés.
+
 ## Organisation du code
 
 | Fichier | Responsabilité |
