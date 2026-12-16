@@ -480,14 +480,7 @@ $$
 
 Pour chaque trajectoire, le TRI annualisé $r$ résout :
 
-$$
-\mathrm{NPV}(r)
-=
--1+
-\sum_{k:t_k\leq T} \frac{\text{CF}_k}{(1+r)^{t_k}}
-+\frac{R_T}{(1+r)^T}
-=0
-$$
+$`\mathrm{NPV}(r)=-1+\sum_{k:t_k\leq T}\frac{\mathrm{CF}_k}{(1+r)^{t_k}}+\frac{R_T}{(1+r)^T}=0`$
 
 Pour Athéna, la formule directe compose le cash flow sur la durée effective :
 
