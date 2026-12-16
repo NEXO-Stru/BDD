@@ -193,8 +193,8 @@ Le score volatilité est calibré par seuils puis par exponentielle :
 ```math
 s_v =
 \begin{cases}
-1, & v\leq15\\
-5, & v\geq40\\
+1, & v\leq15\\\
+5, & v\geq40\\\
 \mathrm{clamp}_{[1,5]}
 \left(7.944-11.624e^{-0.0343v}\right), & 15<v<40
 \end{cases}
@@ -205,8 +205,8 @@ Le score rendement du décrément $y$ est :
 ```math
 s_y =
 \begin{cases}
-1, & y\leq4\\
-5, & y\geq6.90\\
+1, & y\leq4\\\
+5, & y\geq6.90\\\
 \mathrm{clamp}_{[1,5]}
 \left(0.448+0.0296e^{0.73y}\right), & 4<y<6.90
 \end{cases}
@@ -217,8 +217,8 @@ Le score d’écart entre rendement du dividende $q$ et décrément $d_{\text{ef
 ```math
 s_x =
 \begin{cases}
-1, & x\geq1\\
-5, & x\leq-4.5\\
+1, & x\geq1\\\
+5, & x\leq-4.5\\\
 \mathrm{clamp}_{[1,5]}
 \left(-0.256+1.632e^{-0.26x}\right), & -4.5<x<1
 \end{cases}
@@ -236,7 +236,7 @@ S(\mathcal B)=
 \frac{1}{N}
 \sqrt{
 \sum_{i\in\mathcal B}p_i^2+
-2\sum_{\substack{i,j\in\mathcal B\\ i<j}}
+2\sum_{i<j,\;i,j\in\mathcal B}
 \rho_{ij}p_ip_j
 }
 =
@@ -445,7 +445,7 @@ pour les rappels.
 \text{Coupon}_k=
 \begin{cases}
 c+c_{\text{mémoire}},&
-S_{t_k}\geq B_{\text{coupon}}\\
+S_{t_k}\geq B_{\text{coupon}}\\\
 c_{\text{mémoire}},&
 S_{t_k}<B_{\text{coupon}}
 \end{cases}
@@ -464,7 +464,7 @@ Si le produit est rappelé à cette observation, le nominal $1$ est ajouté au m
 ```math
 R_T=
 \begin{cases}
-1,&S_T\geq B_{\text{PDI}}\\
+1,&S_T\geq B_{\text{PDI}}\\\
 \max(0,S_T/S_0),&S_T<B_{\text{PDI}}
 \end{cases}
 ```
@@ -615,7 +615,7 @@ entre 0 et 100 selon le niveau relatif du pire sous-jacent. Au-dessus de la PDI 
 R_j=
 \begin{cases}
 100+c_{\text{oxygène}}\times n,&
-\Pi^{\text{maturité}}_j\geq B_{\text{oxygène}}-100\\
+\Pi^{\text{maturité}}_j\geq B_{\text{oxygène}}-100\\\
 \max\left[
 \lvert R_{\text{nominal}}(C-1)\rvert,
 100+
