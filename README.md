@@ -52,29 +52,602 @@ Les rapports Excel et PowerPoint sont généralement créés en mémoire et prop
 
 ## Méthodes mathématiques et quantitatives
 
-Les calculs financiers sont principalement regroupés dans `financial_core.py`, `monte_carlo_engine.py`, `backtest_engine.py` et `basket_put_engine.py`.
+Les calculs financiers sont principalement implémentés dans `financial_core.py`, `monte_carlo_engine.py`, `backtest_engine.py` et `basket_put_engine.py`. Sauf mention contraire, les pourcentages sont stockés en points de pourcentage, les rendements quotidiens sont simples, les dates sont alignées sur les séances disponibles et les simulations utilisent 252 pas calendaires annuels.
 
-| Domaine | Méthodes implémentées |
+### Notations communes
+
+| Symbole | Signification |
 | --- | --- |
-| Performances historiques | Performances simples sur 1 semaine, 1 mois, 3 mois, YTD, 1 an et 2 ans ; performance annualisée \( ((P_t/P_0)^{1/annees}-1) \times 100 \). |
-| Volatilité et risque | Rendements quotidiens simples, volatilité annualisée \( \sigma_jour \times \sqrt{252} \times 100 \), volatilité glissante sur 252 séances, maximum drawdown sur une fenêtre ou sur l’historique complet. |
-| Exposition au marché | Bêta par covariance des rendements actifs / benchmark divisée par la variance du benchmark ; corrélation de Pearson des rendements ; corrélation mesurée sur les dates communes. |
-| Ratios et indicateurs | Sharpe simplifié \( performance\ annualisee / volatilite\ annualisee \), moyennes mobiles 50 et 200 séances, écart relatif au cours, croisement haussier de la MM50 et date du dernier croisement. |
-| Signals sur l’univers | Rebond 3M / 1S, décote sur MM200, croisement MM50, drawdown sous -25 % sur 52 semaines, rendement dividende estimé supérieur à 5 %. |
-| Basket de paires / corrélations | Normalisation base 100 à la date commune, panier équipondéré, performance, volatilité annualisée, bêta, drawdown et matrice de corrélation historique. |
-| Optimisation de paniers | Prime de put panier indicatrice \( 1/N \times \sqrt{\sum_i p_i^2 + 2\sum_{i<j}\rho_{ij}p_ip_j} \), énumération exhaustive ou repli glouton, score décroissant, corrélation moyenne et contrôle PSD. |
-| Matrices de corrélation | Réparation de Higham par projections alternées pour obtenir la matrice de corrélation semi-définie positive la plus proche au sens de la norme de Frobenius. |
-| Monte Carlo | Génération de trajectoires normales standard, mouvements géométriques browniens avec dérive, volatilité et dividende, régimes de marché dynamiques, tirages appariés et seed reproductible. |
-| Indices à décrément | Simulation continue en pourcentage du décrément, décrément fixe en points avec plancher à zéro, ainsi que variantes Price Return et Total Return. |
-| Produits Athéna | Barrières de rappel programmées, période de non-call, dégressivité et barrière de protection finale. Le coupon est versé en totalité au rappel avec effet mémoire automatique. |
-| Produits Phoenix | Barrières de rappel et de coupon distinctes, coupons périodiques, mémoire optionnelle des coupons, remboursement du capital à maturité et barrières PDI. |
-| Flux et valorisation | Actualisation des flux à un taux choisi, TRI / IRR par trajectoire résolu exactement par Newton-Raphson vectorisé, fair value moyenne et distribution des remboursements. |
-| Résultats Monte Carlo | Probabilité de rappel, duration moyenne, taux de coupons encaissés, efficacité de la mémoire, PDI, perte en capital moyenne/min/max/médiane, TRI moyen/médian/min/max/P10/P90 et quantiles du spot final. |
-| Backtest historique roulant | Conversion des cours en performances depuis un strike standard, minimum ou moyen ; Worst-of, médiane ou moyenne du panier ; observations mensuelles/trimestrielles. |
-| Règlements du backtest | Rappels anticipés avec barrières dégressives, coupons garantis/mémoire/sans mémoire, protection finale PDI, échéance Worst-of, oxygène, participation, cap et perte en capital proportionnelle. |
-| Statistiques de backtest | Minimum, maximum, médiane et moyenne des rendements, écart-type, proportion sans perte de capital, remboursement moyen en cas de perte, average life et proportion de produits encore en vie. |
+| $P_t$ | Dernier cours disponible à la date $t$, strictement positif |
+| $r_t$ | Rendement simple entre deux observations consécutives |
+| $\sigma_{\text{jour}}$ | Écart-type estimé des rendements quotidiens |
+| $\sigma_a$ | Volatilité historique annualisée |
+| $S_0$ | Niveau initial du sous-jacent |
+| $N_{\text{scénarios}}$ | Nombre de trajectoires Monte Carlo |
+| $\Delta t$ | Pas journalier, égal à $1/252$ |
+| $Z_t$ | Tirage gaussien standard indépendant |
+| $q$ | Rendement de dividende ou rendement du dividende estimé |
+| $r_f$ | Taux sans risque |
+| $r_d$ | Taux d'actualisation des flux |
 
-Dans les simulations, les paramètres numériques sont exprimés en pourcentage du nominal ou en niveaux selon le produit. Les trajectoires sous-jacentes sont calculées sur une base annuelle de 252 séances. Les valeurs moyennes, médianes, P10/P90 et les probabilités présentées sont des statistiques empiriques sur les trajectoires simulées ou sur les lancements historiques testés.
+Les rendements simples sont calculés sans modification des écarts :
+
+$$
+r_t=\frac{P_t-P_{t-1}}{P_{t-1}}=\frac{P_t}{P_{t-1}}-1
+$$
+
+### Analyse des cours, performances et risque
+
+Pour une date de référence $t_0$, la performance simple sur la période est :
+
+$$
+\text{Perf}(t_0,t)=
+\left(\frac{P_t}{P_{t_0}}-1\right)\times 100
+$$
+
+L’application calcule les performances sur 1 semaine, 1 mois, 3 mois, YTD, 1 an et 2 ans. Pour YTD, $t_0$ est le dernier jour disponible du 31 décembre précédent. La performance annualisée sur $H$ années est :
+
+$$
+\text{CAGR}=
+\left[
+\left(\frac{P_t}{P_0}\right)^{1/H}-1
+\right]\times 100
+$$
+
+Dans `series_perf_ann`, $H=D/365$ pour une fenêtre de $D$ jours ; sur les fonctions de détail actifs, $H=D/365.25$. Pour une période inférieure ou égale à un an, certaines fonctions retournent directement la performance totale lorsque $H\leq 1$.
+
+La volatilité annualisée utilise l’échantillon des rendements quotidiens, avec $\bar r$ sa moyenne arithmétique :
+
+$$
+\sigma_{\text{jour}}=
+\sqrt{\frac{1}{m-1}\sum_{t=1}^{m}(r_t-\bar r)^2}
+\qquad
+\sigma_a=\sigma_{\text{jour}}\sqrt{252}\times 100
+$$
+
+Une volatilité glissante utilise une fenêtre mobile de 252 rendements et exige 252 observations dans la fenêtre. La volatilité 3 mois et 1 an est calculée sur les rendements disponibles après les dates de coupure respectives.
+
+Le maximum drawdown sur une série $P_t$ est :
+
+$$
+MDD_t=\frac{P_t}{\max_{u\leq t}P_u}-1
+\qquad
+\text{Max Drawdown}
+=\min_t MDD_t\times 100
+$$
+
+Le drawdown sur 52 semaines utilise seulement la sous-série des 365 derniers jours. Les moyennes mobiles simples sont :
+
+$$
+SMA_k(t)=\frac{1}{k}\sum_{j=0}^{k-1}P_{t-j}
+$$
+
+avec minimum 5 observations pour la MM50 et 20 observations pour la MM200 dans le screener. L’écart au cours est :
+
+$$
+\text{Écart}_{SMA_k}
+=\left(\frac{P_t}{SMA_k(t)}-1\right)\times 100
+$$
+
+Un signal de croisement MM50 exige que $P_t>SMA_{50}(t)$, que l’actif était sous la MM50 à la séance précédente, que 50 observations minimum soient disponibles et que le croisement reste actif à la date courante.
+
+### Bêta, corrélation et ratios
+
+Pour un actif $A$ et un benchmark $B$, les séries sont alignées sur leurs dates communes puis les rendements sont recalculés :
+
+$$
+\beta_{A/B}=
+\frac{\operatorname{Cov}(r_A,r_B)}
+{\operatorname{Var}(r_B)}
+$$
+
+La corrélation de Pearson vaut :
+
+$$
+\rho_{A,B}
+=
+\frac{\sum_t(r_{A,t}-\bar r_A)(r_{B,t}-\bar r_B)}
+{\sqrt{\sum_t(r_{A,t}-\bar r_A)^2
+\sum_t(r_{B,t}-\bar r_B)^2}}
+\times 100
+$$
+
+Le calcul historique affiche $\rho$ en pourcentage. La version par panache utilise les fenêtres communes du panier et du benchmark.
+
+Le ratio Sharpe simplifié implémenté par l’application est :
+
+$$
+\text{Sharpe}_{\text{simplifié}}=
+\frac{\text{CAGR ou performance sur la période}}
+{\sigma_a}
+$$
+
+La numération reste cohérente en pourcentage : le ratio est un indicateur adimensionnel sans taux sans risque déduit.
+
+Les paniers comparatifs sont normalisés à une base commune :
+
+$$
+B_t=\frac{1}{N}\sum_{i=1}^{N}
+\left(\frac{P_{i,t}}{P_{i,t_0}}\times 100\right)
+$$
+
+avec $t_0$ égal à la première date commune au périmètre sélectionné.
+
+### Score NEXO des indices à décrément
+
+Pour un décrément en pourcentage $d\%$, le décrément annuel est $d/100$. Pour un décrément exprimé en points $D$, le rendement effectif au spot courant vaut :
+
+$$
+d_{\text{eff}}=\frac{D}{P_t}
+\qquad
+d_{\text{eff},\%}=d_{\text{eff}}\times 100
+$$
+
+Le score volatilité est calibré par seuils puis par exponentielle :
+
+$$
+s_v =
+\begin{cases}
+1, & v\leq15\\
+5, & v\geq40\\
+\operatorname{clamp}_{[1,5]}
+\left(7.944-11.624e^{-0.0343v}\right), & 15<v<40
+\end{cases}
+$$
+
+Le score rendement du décrément $y$ est :
+
+$$
+s_y =
+\begin{cases}
+1, & y\leq4\\
+5, & y\geq6.90\\
+\operatorname{clamp}_{[1,5]}
+\left(0.448+0.0296e^{0.73y}\right), & 4<y<6.90
+\end{cases}
+$$
+
+Le score d’écart entre rendement du dividende $q$ et décrément $d_{\text{eff}}$ est calculé sur $x=(q-d_{\text{eff}})\times100$ :
+
+$$
+s_x =
+\begin{cases}
+1, & x\geq1\\
+5, & x\leq-4.5\\
+\operatorname{clamp}_{[1,5]}
+\left(-0.256+1.632e^{-0.26x}\right), & -4.5<x<1
+\end{cases}
+$$
+
+Les classes d’affichage utilisent $s\leq1.8$, $1.8<s\leq2.6$, $2.6<s\leq3.4$, $3.4<s\leq4.2$ et $s>4.2$, respectivement vert, vert clair, jaune, orange et rouge.
+
+### Optimisation du panier par primes de put
+
+Les actions éligibles disposent d’une prime de put 5 ans à 60 % exprimée en pourcentage. Pour un panier équipondéré de $N$ actions, soit $p_i$ les primes et $\Omega_{ij}=\rho_{ij}p_ip_j$, le score indicatif est :
+
+$$
+\boxed{
+S(\mathcal B)=
+\frac{1}{N}
+\sqrt{
+\sum_{i\in\mathcal B}p_i^2+
+2\sum_{\substack{i,j\in\mathcal B\\ i<j}}
+\rho_{ij}p_ip_j
+}
+=
+\frac{\sqrt{\mathbf 1^\top\Omega_\mathcal B\mathbf 1}}{N}
+}
+$$
+
+La borne haute utilisée pour le taux de diversification est :
+
+$$
+\bar p_\mathcal B=\frac{1}{N}\sum_{i\in\mathcal B}p_i
+\qquad
+\text{TauxDiversification}
+=\frac{S(\mathcal B)}{\bar p_\mathcal B}
+$$
+
+La corrélation moyenne du panier est calculée sur les éléments hors diagonale :
+
+$$
+\bar\rho=
+\frac{2}{N(N-1)}
+\sum_{i<j}\rho_{ij}
+$$
+
+La fenêtre de corrélation est la plus grande fenêtre commune aux actifs, limitée à cinq années. Les rendements utilisés sont les rendements quotidiens sur les seules dates où tous les actifs cotent. Le nombre est considéré court si moins de 252 jours communs sont disponibles.
+
+Si la matrice empirique n’est pas semi-définie positive, l’application applique une réparation de corrélation de Higham. À chaque itération :
+
+$$
+R_k=Y_k-\Delta S_k,\qquad
+X_k=\arg\min_{X\succeq0}\|X-R_k\|_F
+$$
+
+$X_k$ est obtenu par décomposition spectrale et clipping des valeurs propres négatives :
+
+$$
+X_k=V\operatorname{diag}(\max(\lambda_i,0))V^\top
+$$
+
+Puis $Y_{k+1}$ est projetée sur les matrices à diagonale unité. Une projection finale de congruence normalise aussi la diagonale :
+
+$$
+Y_{\text{final}}
+=D^{-1/2}XD^{-1/2},
+\qquad D=\operatorname{diag}(X)
+$$
+
+L’algorithme est exécuté sur 100 itérations maximum avec une tolérance $10^{-9}$. Les paniers sont recherchés par combinaison exhaustive lorsque $C(n,k)$ ne dépasse pas le seuil défini par `MAX_EXHAUSTIVE_COMBINATIONS`; sinon, une heuristique multi-départs, avec démarrage sur la plus grosse prime puis échanges locaux 1 contre 1, est utilisée. Le repli est initialisé avec la graine NumPy `42`.
+
+### Simulation géométrique de marché
+
+Les scénarios sont divisés en régimes, chacun portant une dérive Price Return $r_{\text{perf},j}$, une durée $H_j$, une volatilité $\sigma_j$ et éventuellement un rendement dividende $q_j$.
+
+Dans les stress tests historiques dynamiques, les trajectoires sont calculées en discrétisation quotidienne :
+
+$$
+S_{t+\Delta t}^{PR}
+=S_t^{PR}
+\exp\left[
+\left(r_{\text{perf},t}-\frac{\sigma_t^2}{2}\right)\Delta t
++
+\sigma_t\sqrt{\Delta t}\,Z_t
+\right]
+$$
+
+et pour un indice Total Return :
+
+$$
+S_{t+\Delta t}^{TR}
+=S_t^{TR}
+\exp\left[
+\left(r_{\text{perf},t}+q_t-\frac{\sigma_t^2}{2}\right)\Delta t
++\sigma_t\sqrt{\Delta t}\,Z_t
+\right]
+$$
+
+Les trajectoires commencent toutes à $S_0$. La matrice $Z$ est régénérée par `np.random.seed` avec la graine configurable et les indices multi-actifs utilisent strictement les mêmes chocs appariés.
+
+Pour un décrément annuel en pourcentage $d$, le niveau décrémenté vérifie :
+
+$$
+S^{Dec}_{t+\Delta t}
+=S^{Dec}_t
+\exp\left[
+\left(r_{\text{perf},t}+q_t-d-\frac{\sigma_t^2}{2}\right)\Delta t
++\sigma_t\sqrt{\Delta t}\,Z_t
+\right]
+$$
+
+Pour un décrément fixe de $D$ points par an :
+
+$$
+S^{Dec}_{t+\Delta t}
+=
+\max\left(
+0,
+S^{Dec}_t
+e^{(r_{\text{perf},t}+q_t-\sigma_t^2/2)\Delta t
++\sigma_t\sqrt{\Delta t}Z_t}
+-D\Delta t
+\right)
+$$
+
+Dans le pricer risque-neutre, les trajectoires sont simulées avec un drift constant $r_f$. Selon le type d’indice :
+
+$$
+S_T^{Dec,\%}
+=S_0\exp\left[
+(r_f-d-\sigma^2/2)T+\sigma W_T
+\right]
+$$
+
+$$
+S_T^{PR}
+=S_0\exp\left[
+(r_f-q-\sigma^2/2)T+\sigma W_T
+\right]
+$$
+
+$$
+S_T^{TR}
+=S_0\exp\left[
+(r_f-\sigma^2/2)T+\sigma W_T
+\right]
+$$
+
+Pour un décrément en points, la mise à jour quotidienne reste :
+
+$$
+S_{t+\Delta t}
+=
+\max\left(
+0,
+S_t e^{(r_f-\sigma^2/2)\Delta t+\sigma\sqrt{\Delta t}Z_t}
+-D\Delta t
+\right)
+$$
+
+### Barrières et produits structurés Athéna / Phoenix
+
+Le calendrier d’observation est construit toutes les $m$ périodes, avec $m=\text{fréquence en mois}$, soit environ $252m/12$ jours. La maturité finale est toujours ajoutée.
+
+La barrière de rappel dégressive pour l’observation $k$ est :
+
+$$
+B_k=
+\max\left(
+B_{\text{floor}},
+B_{\text{initial}}-
+k\,\Delta B
+\right)
+\mathbf 1_{\{k>\text{non-call}\}}
+$$
+
+Le pas $\Delta B$ est dégressif selon le profil configuré : linéaire, annuel, trimestriel ou par liste de barrières personnalisée. La trajectoire est rappelée dès :
+
+$$
+S_{t_k}\geq B_k
+$$
+
+pour la première observation après la période de non-call satisfaisant cette condition.
+
+#### Athéna
+
+La durée effective $T_k$ est la fraction d’année jusqu’à l’observation de rappel. Pour une trajectoire rappelée à l’observation $k$ :
+
+$$
+\text{CF}^{\text{nominal}}_k=1+k\,c
+$$
+
+où $c$ est le coupon périodique. Les coupons ne sont détachés qu’au rappel ; le nombre $k\,c$ représente la mémoire automatique. La durée de la trajectoire non rappelée vaut $T=T_{\text{maturité}}$.
+
+Si le niveau final reste au-dessus de la barrière PDI :
+
+$$
+R_T=1
+$$
+
+sinon :
+
+$$
+R_T=\max\left(0,\frac{S_T}{S_0}\right)
+$$
+
+Le payoff actualisé est :
+
+$$
+V_0=
+\exp(-r_dT)R_T
+$$
+
+pour les trajectoires non rappelées, et :
+
+$$
+V_0=
+(1+k\,c)\exp(-r_dT_k)
+$$
+
+pour les rappels.
+
+#### Phoenix
+
+À chaque observation $k$, tant que la trajectoire est en vie :
+
+$$
+\text{Coupon}_k=
+\begin{cases}
+c+c_{\text{mémoire}},&
+S_{t_k}\geq B_{\text{coupon}}\\
+c_{\text{mémoire}},&
+S_{t_k}<B_{\text{coupon}}
+\end{cases}
+$$
+
+Dans la variante avec mémoire, $c_{\text{mémoire}}$ accumule les coupons d’observations précédentes sous la barrière. Dès que la barrière est franchie, tous les coupons mémorisés sont versés. Dans la variante sans mémoire, seul $c$ est versé lors d’une observation valide.
+
+Si le produit est rappelé à cette observation, le nominal $1$ est ajouté au même flux et la trajectoire quitte le produit :
+
+$$
+\text{CF}_k=\text{Coupon}_k+1
+$$
+
+À maturité, les trajectoires non rappelées valent $1$ au-dessus de la PDI et $S_T/S_0$ en dessous :
+
+$$
+R_T=
+\begin{cases}
+1,&S_T\geq B_{\text{PDI}}\\
+\max(0,S_T/S_0),&S_T<B_{\text{PDI}}
+\end{cases}
+$$
+
+Chaque coupon est actualisé à sa propre date :
+
+$$
+V_0=
+\sum_k \text{CF}_k e^{-r_dt_k}
+$$
+
+### TRI / IRR des flux structurés
+
+Pour chaque trajectoire, le TRI annualisé $r$ résout :
+
+$$
+\operatorname{NPV}(r)
+=
+-1+
+\sum_{k:t_k\leq T} \frac{\text{CF}_k}{(1+r)^{t_k}}
++\frac{R_T}{(1+r)^T}
+=0
+$$
+
+Pour Athéna, la formule directe compose le cash flow sur la durée effective :
+
+$$
+r=
+\left(\text{CF}_{\text{nominal}}\right)^{1/T}-1
+$$
+
+pour les trajectoires rappelées. Pour les pertes de capital :
+
+$$
+r=
+\left(R_T\right)^{1/T}-1
+$$
+
+avec $r=-100\%$ lorsque $R_T=0$.
+
+Pour Phoenix, le TRI est résolu simultanément pour toutes les trajectoires par Newton-Raphson vectorisé :
+
+$$
+r^{(n+1)}=
+r^{(n)}-
+\frac{N(r^{(n)})}{N'(r^{(n)})}
+$$
+
+avec :
+
+$$
+N(r)=-1+
+\sum_k
+\mathbf 1_{\{t_k\leq T\}}
+\frac{\text{CF}_k}{(1+r)^{t_k}}
++
+\frac{R_T}{(1+r)^T}
+$$
+
+$$
+N'(r)=-
+\sum_k
+\mathbf 1_{\{t_k\leq T\}}
+\frac{t_k\text{CF}_k}{(1+r)^{t_k+1}}
+-
+\frac{T R_T}{(1+r)^{T+1}}
+$$
+
+L’initialisation est $r_0=\text{CF}_{\text{total}}^{1/T}-1$, avec clipping dans $[-99\%,150\%]$ ; 15 itérations maximum sont effectuées, avec correction et pas Newton bornés.
+
+Les statistiques Monte Carlo du pricer comprennent :
+
+$$
+\mathbb P(\text{rappel})=
+\frac{1}{N}\sum_{n=1}^N
+\mathbf 1_{\{rappel_n\}}
+\times100
+$$
+
+$$
+\text{Duration}=
+\frac{1}{N}\sum_{n=1}^NT_n
+$$
+
+$$
+FV=
+\frac{1}{N}\sum_{n=1}^N V_{0,n}\times100
+$$
+
+ainsi que les percentiles empiriques P10, P50, P90, la perte conditionnelle sous PDI, le nombre moyen de coupons et le taux de coupons encaissés.
+
+### Backtest historique glissant
+
+Pour chaque date de lancement $j$, le strike initial est :
+
+- standard : $K_j=P_j$ ;
+- lookback minimum : $K_j=\min(P_{j-d_1},\ldots,P_j)$ sur les dates du lookback ;
+- lookback moyen : $K_j=\frac{1}{m}\sum P_{j-d_\ell}$.
+
+Pour chaque sous-jacent $i$ et observation future $k$, la performance est :
+
+$$
+\Pi_{i,j,k}
+=
+\left(\frac{P_{i,t_{j,k}}}{K_{i,j}}-1\right)\times100
+$$
+
+Selon le profil du produit :
+
+$$
+\Pi^{Worst}_{j,k}=\min_i\Pi_{i,j,k}
+$$
+
+$$
+\Pi^{Médiane}_{j,k}=\operatorname{median}_i\Pi_{i,j,k}
+$$
+
+$$
+\Pi^{Panier}_{j,k}=\frac{1}{N}\sum_i\Pi_{i,j,k}
+$$
+
+Les observations sont placées aux dates boursières les plus proches des échéances calendaires trimestrielles ou mensuelles configurées.
+
+Un rappel anticipé est déclenché lorsque :
+
+$$
+\Pi^{\text{profil}}_{j,k}
+\geq
+B_{\text{rappel},k}-100
+$$
+
+avec dégressivité linéaire, annuelle, trimestrielle, par palier ou par profil personnalisé.
+
+Le coupon est payé lorsque :
+
+$$
+\Pi^{\text{profil}}_{j,k}
+\geq
+B_{\text{coupon}}-100-\Delta_{\text{coupon}}k
+$$
+
+selon les variantes garantie, mémoire ou non-mémoire. Dans le mode mémoire, les coupons manqués s’accumulent puis sont payés lors de la prochaine observation qualifiée.
+
+À maturité, si la barrière PDI n’est pas franchie :
+
+$$
+R_j=100+\Pi^{\text{maturité}}_j
+$$
+
+entre 0 et 100 selon le niveau relatif du pire sous-jacent. Au-dessus de la PDI :
+
+$$
+R_j=
+\begin{cases}
+100+c_{\text{oxygène}}\times n,&
+\Pi^{\text{maturité}}_j\geq B_{\text{oxygène}}-100\\
+\max\left[
+\lvert R_{\text{nominal}}(C-1)\rvert,
+100+
+\frac{C}{100}R_{\text{nominal}}
+\min(\text{Cap}-100,\Pi^{\text{maturité}}_j),
+R_{\text{nominal}}
+\right],&
+\text{sinon}
+\end{cases}
+$$
+
+avec participation $C$, plafond `cap` et mécanisme d’oxygène.
+
+Pour la distribution des lancements, l’application calcule min, max, médiane, moyenne arithmétique et écart-type échantillon des rendements. Elle calcule aussi :
+
+$$
+\text{PropSansPerte}
+=
+\frac{\#\{R_j\geq100\}}{\#\{R_j\neq\varnothing\}}\times100
+$$
+
+$$
+\text{AverageLife}
+=
+\frac{
+\sum_k (\%\,\text{rappels}_k)\times k
+}{
+\sum_k (\%\,\text{rappels}_k)
+}\times\text{freq}_{\text{obs}}
+$$
+
+ainsi que la part des produits encore en vie à la fin de la fenêtre récente.
 
 ## Organisation du code
 
