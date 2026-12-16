@@ -146,9 +146,14 @@ La corrélation de Pearson vaut :
 $$
 \rho_{A,B}
 =
-\frac{\sum_t(r_{A,t}-\bar r_A)(r_{B,t}-\bar r_B)}
-{\sqrt{\sum_t(r_{A,t}-\bar r_A)^2
-\sum_t(r_{B,t}-\bar r_B)^2}}
+\frac{
+\sum_t (r_{A,t}-\bar r_A)(r_{B,t}-\bar r_B)
+}{
+\sqrt{
+\left[\sum_t (r_{A,t}-\bar r_A)^2\right]
+\left[\sum_t (r_{B,t}-\bar r_B)^2\right]
+}
+}
 \times 100
 $$
 
