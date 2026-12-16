@@ -143,7 +143,7 @@ $$
 
 La corrélation de Pearson vaut :
 
-$$
+```math
 \rho_{A,B}
 =
 \frac{
@@ -155,7 +155,7 @@ $$
 }
 }
 \times 100
-$$
+```
 
 Le calcul historique affiche $\rho$ en pourcentage. La version par panache utilise les fenêtres communes du panier et du benchmark.
 
