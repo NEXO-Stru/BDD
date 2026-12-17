@@ -41,71 +41,243 @@ from financial_core import (
 # 1. Configuration de la page
 st.set_page_config(page_title="Base de Données", layout="wide", initial_sidebar_state="expanded")
 
-# --- CSS DESIGN SYSTEM ÉPURÉ ---
+# --- CSS DESIGN SYSTEM : sobre, dense, orienté lecture de données ---
 st.markdown("""
 <style>
-    /* Titres principaux */
-    .main-header {
-        color: #143F6A;
-        font-weight: 700;
-        font-size: 26px;
-        margin-bottom: 18px;
-        border-bottom: 2px solid #143F6A;
-        padding-bottom: 8px;
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+    :root {
+        --navy: #143F6A;
+        --navy-deep: #0E2F50;
+        --blue: #22578A;
+        --ink: #1B2430;
+        --muted: #5B6675;
+        --line: #E3E8EF;
+        --line-strong: #C9D3DF;
+        --surface-soft: #F5F7FA;
+        --tint: #E8F0F8;
+    }
+
+    /* ---------- Base : typographie & densité ---------- */
+    html { font-size: 15px; }
+    .stApp, .stApp p, .stApp li, .stApp label, .stApp input, .stApp textarea,
+    .stApp button, .stApp h1, .stApp h2, .stApp h3, .stApp h4,
+    .stApp [data-testid="stMarkdownContainer"],
+    .stApp [data-testid="stMetric"] *, .stApp [data-baseweb="tab"] {
+        font-family: 'Inter', 'Segoe UI', Arial, sans-serif;
+    }
+    .stApp { color: var(--ink); }
+    .block-container, [data-testid="stMainBlockContainer"] {
+        padding: 2.2rem 2.5rem 3rem 2.5rem;
+    }
+    [data-testid="stHeader"] { background: transparent; }
+    footer { visibility: hidden; }
+    [data-testid="stAppDeployButton"] { display: none; }
+    hr { margin: 1.4rem 0 !important; border-color: var(--line) !important; }
+    [data-testid="stCaptionContainer"] { color: var(--muted); }
+
+    /* Titres génériques (modules externes : stress tests, backtest, basket) */
+    .stApp h2, .stApp h3 { color: var(--navy); font-weight: 600; letter-spacing: -0.01em; }
+
+    /* ---------- Titres de page et de section ---------- */
+    .stApp h1.main-header {
+        position: relative;
+        color: var(--navy);
+        font-size: 24px;
+        font-weight: 650;
+        letter-spacing: -0.015em;
+        line-height: 1.25;
+        margin: 0 0 22px 0;
+        padding: 0 0 12px 0;
+        border-bottom: 1px solid var(--line);
+    }
+    .stApp h1.main-header::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        bottom: -1px;
+        width: 64px;
+        height: 3px;
+        background: var(--navy);
     }
     .section-title {
-        color: #143F6A;
-        font-size: 17px;
+        color: var(--navy);
+        font-size: 15px;
         font-weight: 600;
-        margin-top: 15px;
-        margin-bottom: 12px;
+        letter-spacing: -0.005em;
+        margin: 24px 0 12px 0;
+        padding-bottom: 6px;
+        border-bottom: 1px solid var(--line);
     }
 
-    /* Cartes KPI modernes */
+    /* ---------- Cartes KPI ---------- */
     [data-testid="stMetric"] {
         background-color: #ffffff;
-        border: 1px solid #e6e9ed;
-        border-radius: 8px;
-        padding: 12px 16px;
-        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 12px 14px;
+        transition: border-color .15s ease;
     }
-    [data-testid="stMetric"]:hover {
-        border-color: #143F6A;
-        box-shadow: 0 3px 8px rgba(20, 63, 106, 0.08);
+    [data-testid="stMetric"]:hover { border-color: var(--navy); }
+    [data-testid="stMetricLabel"], [data-testid="stMetricLabel"] * {
+        font-size: 12px !important;
+        font-weight: 500 !important;
+        color: var(--muted) !important;
     }
-    [data-testid="stMetricLabel"] {
-        font-size: 11px !important;
-        font-weight: 600 !important;
-        color: #555555 !important;
-        text-transform: uppercase;
-        letter-spacing: 0.4px;
-    }
-    [data-testid="stMetricValue"] {
-        font-size: 18px !important;
-        font-weight: 700 !important;
-        color: #143F6A !important;
+    [data-testid="stMetricValue"], [data-testid="stMetricValue"] * {
+        font-size: 20px !important;
+        font-weight: 650 !important;
+        color: var(--navy) !important;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: -0.01em;
     }
 
-    /* Boîte de filtres compacte */
+    /* ---------- Barre latérale ---------- */
+    [data-testid="stSidebar"] {
+        background-color: var(--surface-soft);
+        border-right: 1px solid var(--line);
+    }
+    [data-testid="stSidebar"] h1 {
+        color: var(--navy);
+        font-size: 18px;
+        font-weight: 700;
+        letter-spacing: -0.015em;
+        padding-top: 0.5rem;
+    }
+    [data-testid="stSidebar"] div[role="radiogroup"] { gap: 2px; }
+    [data-testid="stSidebar"] div[role="radiogroup"] > label {
+        width: 100%;
+        padding: 9px 12px;
+        border-radius: 6px;
+        border-left: 3px solid transparent;
+        cursor: pointer;
+        transition: background-color .12s ease;
+    }
+    [data-testid="stSidebar"] div[role="radiogroup"] > label:hover { background-color: #E9EEF4; }
+    [data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked) {
+        background-color: var(--tint);
+        border-left-color: var(--navy);
+    }
+    [data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked) p {
+        color: var(--navy);
+        font-weight: 600;
+    }
+    [data-testid="stSidebar"] div[role="radiogroup"] > label p {
+        font-size: 14px;
+        color: var(--ink);
+    }
+    /* Masque le rond du bouton radio : l'état actif est porté par le fond et le liseré */
+    [data-testid="stSidebar"] [data-baseweb="radio"] > div:first-child:not([data-testid="stMarkdownContainer"]) {
+        display: none;
+    }
+    .sidebar-meta {
+        font-size: 12.5px;
+        color: var(--muted);
+        padding: 10px 12px;
+        background: #ffffff;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        line-height: 1.5;
+    }
+    .sidebar-meta b { color: var(--navy); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+    /* ---------- Onglets ---------- */
+    [data-baseweb="tab-list"] { gap: 4px; }
+    button[data-baseweb="tab"] { padding: 10px 16px; }
+    button[data-baseweb="tab"] p { font-weight: 500; color: var(--muted); }
+    button[data-baseweb="tab"][aria-selected="true"] p { color: var(--navy); font-weight: 600; }
+    [data-baseweb="tab-highlight"] { background-color: var(--navy) !important; height: 2px !important; }
+    [data-baseweb="tab-border"] { background-color: var(--line) !important; }
+
+    /* ---------- Boutons ---------- */
+    .stButton > button, .stDownloadButton > button {
+        border-radius: 6px;
+        border: 1px solid var(--line-strong);
+        background: #ffffff;
+        color: var(--navy);
+        font-weight: 500;
+        padding: 0.45rem 1rem;
+        transition: background-color .12s ease, border-color .12s ease;
+    }
+    .stButton > button:hover:not(:disabled), .stDownloadButton > button:hover:not(:disabled) {
+        border-color: var(--navy);
+        background: var(--tint);
+        color: var(--navy);
+    }
+    .stButton > button:focus-visible, .stDownloadButton > button:focus-visible {
+        outline: 2px solid var(--navy);
+        outline-offset: 2px;
+    }
+    .stButton > button[kind="primary"], .stDownloadButton > button[kind="primary"] {
+        background: var(--navy);
+        color: #ffffff;
+        border-color: var(--navy);
+    }
+    .stButton > button[kind="primary"]:hover:not(:disabled) { background: var(--navy-deep); color: #ffffff; }
+
+    /* ---------- Champs de saisie & filtres ---------- */
+    [data-baseweb="input"], [data-baseweb="base-input"], [data-baseweb="select"] > div {
+        border-radius: 6px !important;
+    }
+    [data-baseweb="input"]:focus-within, [data-baseweb="select"] > div:focus-within {
+        border-color: var(--navy) !important;
+    }
+    span[data-baseweb="tag"] {
+        background-color: var(--tint) !important;
+        border-radius: 4px !important;
+    }
+    span[data-baseweb="tag"], span[data-baseweb="tag"] * {
+        color: var(--navy) !important;
+        font-weight: 500;
+    }
+    [data-testid="stExpander"] details {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #ffffff;
+    }
+    [data-testid="stExpander"] summary p { font-weight: 600; color: var(--navy); }
     .filter-container {
-        background-color: #f8fafc;
-        border: 1px solid #e2e8f0;
+        background-color: var(--surface-soft);
+        border: 1px solid var(--line);
         border-radius: 8px;
         padding: 14px 16px;
         margin-bottom: 16px;
     }
 
-    /* Badge dynamique d'actifs actifs */
+    /* ---------- Tableaux, alertes, graphiques ---------- */
+    [data-testid="stDataFrame"] {
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        overflow: hidden;
+    }
+    [data-testid="stAlert"] { border-radius: 6px; }
+    [data-testid="stMarkdownContainer"] table { font-variant-numeric: tabular-nums; }
+    .js-plotly-plot text {
+        font-family: 'Inter', 'Segoe UI', Arial, sans-serif !important;
+    }
+
+    /* ---------- Badges ---------- */
     .status-badge {
         display: inline-block;
-        padding: 5px 12px;
-        font-size: 13px;
-        font-weight: 600;
-        border-radius: 20px;
-        background-color: #e6f0fa;
-        color: #143F6A;
-        border: 1px solid #c2daf2;
+        padding: 4px 11px;
+        font-size: 12.5px;
+        font-weight: 500;
+        border-radius: 999px;
+        background-color: var(--tint);
+        color: var(--navy);
+        border: 1px solid #CFE0F1;
     }
+    .status-badge b { font-weight: 650; font-variant-numeric: tabular-nums; }
+
+    /* ---------- Écran de connexion ---------- */
+    .login-brand {
+        margin-top: 14vh;
+        color: var(--navy);
+        font-size: 26px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+    }
+    .login-sub { color: var(--muted); font-size: 14px; margin: 4px 0 22px 0; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -136,15 +308,21 @@ def check_password():
     if st.session_state.get("password_correct", False):
         return True
 
-    st.title("Accès Sécurisé")
-    st.text_input(
-        "Veuillez entrer le mot de passe pour accéder à l'univers d'investissement :", 
-        type="password", 
-        on_change=password_entered, 
-        key="password"
-    )
-    if "password_correct" in st.session_state:
-        st.error("Mot de passe incorrect.")
+    _, col_login, _ = st.columns([1, 1.1, 1])
+    with col_login:
+        st.markdown(
+            "<div class='login-brand'>Base de Données</div>"
+            "<div class='login-sub'>Accès sécurisé à l'univers d'investissement</div>",
+            unsafe_allow_html=True
+        )
+        st.text_input(
+            "Mot de passe",
+            type="password",
+            on_change=password_entered,
+            key="password"
+        )
+        if "password_correct" in st.session_state:
+            st.error("Mot de passe incorrect.")
     return False
 
 if not check_password():
@@ -211,12 +389,16 @@ nav_options = [
 selected_nav = st.sidebar.radio(
     "Navigation",
     nav_options,
-    key="nav_radio"
+    key="nav_radio",
+    label_visibility="collapsed"
 )
 
 if pd.notna(last_date):
     st.sidebar.divider()
-    st.sidebar.info(f"**Dernière cotation :** {last_date.strftime('%d/%m/%Y')}")
+    st.sidebar.markdown(
+        f"<div class='sidebar-meta'>Dernière cotation<br><b>{last_date.strftime('%d/%m/%Y')}</b></div>",
+        unsafe_allow_html=True
+    )
 
 
 # ==============================================================================
