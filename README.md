@@ -197,8 +197,7 @@ s_v =
 5, & v\geq40\\\
 \mathrm{clamp}_{[1,5]}
 \left(7.944-11.624e^{-0.0343v}\right), & 15<v<40
-\end{cases}
-```
+```\end{cases}
 
 Le score rendement du décrément $y$ est :
 
