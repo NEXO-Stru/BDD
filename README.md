@@ -192,35 +192,42 @@ Le score volatilité est calibré par seuils puis par exponentielle :
 
 ```math
 s_v =
-\begin{cases}
+\left\{
+\begin{array}{ll}
 1, & v\leq15\\\
 5, & v\geq40\\\
 \mathrm{clamp}_{[1,5]}
 \left(7.944-11.624e^{-0.0343v}\right), & 15<v<40
-```\end{cases}
+\end{array}
+\right.
+```
 
 Le score rendement du décrément $y$ est :
 
 ```math
 s_y =
-\begin{cases}
+\left\{
+\begin{array}{ll}
 1, & y\leq4\\\
 5, & y\geq6.90\\\
 \mathrm{clamp}_{[1,5]}
 \left(0.448+0.0296e^{0.73y}\right), & 4<y<6.90
-\end{cases}
+\end{array}
+\right.
 ```
 
 Le score d’écart entre rendement du dividende $q$ et décrément $d_{\text{eff}}$ est calculé sur $x=(q-d_{\text{eff}})\times100$ :
 
 ```math
 s_x =
-\begin{cases}
+\left\{
+\begin{array}{ll}
 1, & x\geq1\\\
 5, & x\leq-4.5\\\
 \mathrm{clamp}_{[1,5]}
 \left(-0.256+1.632e^{-0.26x}\right), & -4.5<x<1
-\end{cases}
+\end{array}
+\right.
 ```
 
 Les classes d’affichage utilisent $s\leq1.8$, $1.8<s\leq2.6$, $2.6<s\leq3.4$, $3.4<s\leq4.2$ et $s>4.2$, respectivement vert, vert clair, jaune, orange et rouge.
@@ -442,12 +449,14 @@ pour les rappels.
 
 ```math
 \text{Coupon}_k=
-\begin{cases}
+\left\{
+\begin{array}{ll}
 c+c_{\text{mémoire}},&
 S_{t_k}\geq B_{\text{coupon}}\\\
 c_{\text{mémoire}},&
 S_{t_k}<B_{\text{coupon}}
-\end{cases}
+\end{array}
+\right.
 ```
 
 Dans la variante avec mémoire, $c_{\text{mémoire}}$ accumule les coupons d’observations précédentes sous la barrière. Dès que la barrière est franchie, tous les coupons mémorisés sont versés. Dans la variante sans mémoire, seul $c$ est versé lors d’une observation valide.
@@ -462,10 +471,12 @@ Si le produit est rappelé à cette observation, le nominal $1$ est ajouté au m
 
 ```math
 R_T=
-\begin{cases}
+\left\{
+\begin{array}{ll}
 1,&S_T\geq B_{\text{PDI}}\\\
 \max(0,S_T/S_0),&S_T<B_{\text{PDI}}
-\end{cases}
+\end{array}
+\right.
 ```
 
 Chaque coupon est actualisé à sa propre date :
@@ -612,7 +623,8 @@ entre 0 et 100 selon le niveau relatif du pire sous-jacent. Au-dessus de la PDI 
 
 ```math
 R_j=
-\begin{cases}
+\left\{
+\begin{array}{ll}
 100+c_{\text{oxygène}}\times n,&
 \Pi^{\text{maturité}}_j\geq B_{\text{oxygène}}-100\\\
 \max\left[
@@ -623,7 +635,8 @@ R_j=
 R_{\text{nominal}}
 \right],&
 \text{sinon}
-\end{cases}
+\end{array}
+\right.
 ```
 
 avec participation $C$, plafond `cap` et mécanisme d’oxygène.
