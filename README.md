@@ -131,7 +131,7 @@ avec minimum 5 observations pour la MM50 et 20 observations pour la MM200 dans l
 =\left(\frac{P_t}{SMA_k(t)}-1\right)\times 100
 ```
 
-Un signal de croisement MM50 exige que $P_t>SMA_{50}(t)$, que l’actif était sous la MM50 à la séance précédente, que 50 observations minimum soient disponibles et que le croisement reste actif à la date courante.
+Un signal de croisement MM50 exige que $P_t > SMA_{50}(t)$, que l’actif était sous la MM50 à la séance précédente, que 50 observations minimum soient disponibles et que le croisement reste actif à la date courante.
 
 ### Bêta, corrélation et ratios
 
@@ -196,7 +196,7 @@ Le score volatilité est calibré par seuils puis par exponentielle :
 s_v =
 1\mathbf{1}_{\{v\leq15\}}
 +5\mathbf{1}_{\{v\geq40\}}
-+\mathrm{clamp}_{[1,5]}\left(7.944-11.624e^{-0.0343v}\right)\mathbf{1}_{\{15<v<40\}}
++\mathrm{clamp}_{[1,5]}\left(7.944-11.624e^{-0.0343v}\right)\mathbf{1}_{\{15 < v < 40\}}
 ```
 
 Le score rendement du décrément $y$ est :
@@ -205,7 +205,7 @@ Le score rendement du décrément $y$ est :
 s_y =
 1\mathbf{1}_{\{y\leq4\}}
 +5\mathbf{1}_{\{y\geq6.90\}}
-+\mathrm{clamp}_{[1,5]}\left(0.448+0.0296e^{0.73y}\right)\mathbf{1}_{\{4<y<6.90\}}
++\mathrm{clamp}_{[1,5]}\left(0.448+0.0296e^{0.73y}\right)\mathbf{1}_{\{4 < y < 6.90\}}
 ```
 
 Le score d’écart entre rendement du dividende $q$ et décrément $d_{\text{eff}}$ est calculé sur $x=(q-d_{\text{eff}})\times100$ :
@@ -214,10 +214,10 @@ Le score d’écart entre rendement du dividende $q$ et décrément $d_{\text{ef
 s_x =
 1\mathbf{1}_{\{x\geq1\}}
 +5\mathbf{1}_{\{x\leq-4.5\}}
-+\mathrm{clamp}_{[1,5]}\left(-0.256+1.632e^{-0.26x}\right)\mathbf{1}_{\{-4.5<x<1\}}
++\mathrm{clamp}_{[1,5]}\left(-0.256+1.632e^{-0.26x}\right)\mathbf{1}_{\{-4.5 < x < 1\}}
 ```
 
-Les classes d’affichage utilisent $s\leq1.8$, $1.8<s\leq2.6$, $2.6<s\leq3.4$, $3.4<s\leq4.2$ et $s>4.2$, respectivement vert, vert clair, jaune, orange et rouge.
+Les classes d’affichage utilisent $s\leq1.8$, $1.8 < s\leq2.6$, $2.6 < s\leq3.4$, $3.4 < s\leq4.2$ et $s > 4.2$, respectivement vert, vert clair, jaune, orange et rouge.
 
 ### Optimisation du panier par primes de put
 
@@ -229,21 +229,21 @@ S(\mathcal B)=
 \frac{1}{N}
 \sqrt{
 \sum_{i\in\mathcal B}p_i^2+
-2\sum_{i<j,\;i,j\in\mathcal B}
+2\sum_{i < j,\;i,j\in\mathcal B}
 \rho_{ij}p_ip_j
 }
 =
-\frac{\sqrt{\mathbf 1^\top\Omega_\mathcal B\mathbf 1}}{N}
+\frac{\sqrt{\mathbf{1}^\top\Omega_{\mathcal B}\mathbf{1}}}{N}
 }
 ```
 
 La borne haute utilisée pour le taux de diversification est :
 
 ```math
-\bar p_\mathcal B=\frac{1}{N}\sum_{i\in\mathcal B}p_i
+\bar p_{\mathcal B}=\frac{1}{N}\sum_{i\in\mathcal B}p_i
 \qquad
 \text{TauxDiversification}
-=\frac{S(\mathcal B)}{\bar p_\mathcal B}
+=\frac{S(\mathcal B)}{\bar p_{\mathcal B}}
 ```
 
 La corrélation moyenne du panier est calculée sur les éléments hors diagonale :
@@ -251,7 +251,7 @@ La corrélation moyenne du panier est calculée sur les éléments hors diagonal
 ```math
 \bar\rho=
 \frac{2}{N(N-1)}
-\sum_{i<j}\rho_{ij}
+\sum_{i < j}\rho_{ij}
 ```
 
 La fenêtre de corrélation est la plus grande fenêtre commune aux actifs, limitée à cinq années. Les rendements utilisés sont les rendements quotidiens sur les seules dates où tous les actifs cotent. Le nombre est considéré court si moins de 252 jours communs sont disponibles.
@@ -381,7 +381,7 @@ B_{\text{floor}},
 B_{\text{initial}}-
 k\,\Delta B
 \right)
-\mathbf 1_{\{k>\text{non-call}\}}
+\mathbf{1}_{\{k > \text{non-call}\}}
 ```
 
 Le pas $\Delta B$ est dégressif selon le profil configuré : linéaire, annuel, trimestriel ou par liste de barrières personnalisée. La trajectoire est rappelée dès :
@@ -437,7 +437,7 @@ pour les rappels.
 ```math
 \text{Coupon}_k=
 (c+c_{\text{mémoire}})\mathbf{1}_{\{S_{t_k}\geq B_{\text{coupon}}\}}
-+c_{\text{mémoire}}\mathbf{1}_{\{S_{t_k}<B_{\text{coupon}}\}}
++c_{\text{mémoire}}\mathbf{1}_{\{S_{t_k} < B_{\text{coupon}}\}}
 ```
 
 Dans la variante avec mémoire, $c_{\text{mémoire}}$ accumule les coupons d’observations précédentes sous la barrière. Dès que la barrière est franchie, tous les coupons mémorisés sont versés. Dans la variante sans mémoire, seul $c$ est versé lors d’une observation valide.
@@ -453,7 +453,7 @@ Si le produit est rappelé à cette observation, le nominal $1$ est ajouté au m
 ```math
 R_T=
 \mathbf{1}_{\{S_T\geq B_{\text{PDI}}\}}
-+\max(0,S_T/S_0)\mathbf{1}_{\{S_T<B_{\text{PDI}}\}}
++\max(0,S_T/S_0)\mathbf{1}_{\{S_T < B_{\text{PDI}}\}}
 ```
 
 Chaque coupon est actualisé à sa propre date :
@@ -500,7 +500,7 @@ avec :
 ```math
 N(r)=-1+
 \sum_k
-\mathbf 1_{\{t_k\leq T\}}
+\mathbf{1}_{\{t_k\leq T\}}
 \frac{\text{CF}_k}{(1+r)^{t_k}}
 +
 \frac{R_T}{(1+r)^T}
@@ -509,7 +509,7 @@ N(r)=-1+
 ```math
 N'(r)=-
 \sum_k
-\mathbf 1_{\{t_k\leq T\}}
+\mathbf{1}_{\{t_k\leq T\}}
 \frac{t_k\text{CF}_k}{(1+r)^{t_k+1}}
 -
 \frac{T R_T}{(1+r)^{T+1}}
@@ -520,9 +520,9 @@ L’initialisation est $r_0=\text{CF}_{\text{total}}^{1/T}-1$, avec clipping dan
 Les statistiques Monte Carlo du pricer comprennent :
 
 ```math
-\mathbb P(\text{rappel})=
+\mathbb{P}(\text{rappel})=
 \frac{1}{N}\sum_{n=1}^N
-\mathbf 1_{\{rappel_n\}}
+\mathbf{1}_{\{\text{rappel}_n\}}
 \times100
 ```
 
@@ -557,15 +557,15 @@ Pour chaque sous-jacent $i$ et observation future $k$, la performance est :
 Selon le profil du produit :
 
 ```math
-\Pi^{Worst}_{j,k}=\min_i\Pi_{i,j,k}
+\Pi^{\text{Worst}}_{j,k}=\min_i\Pi_{i,j,k}
 ```
 
 ```math
-\Pi^{Médiane}_{j,k}=\mathrm{median}_i\Pi_{i,j,k}
+\Pi^{\text{Médiane}}_{j,k}=\mathrm{median}_i\Pi_{i,j,k}
 ```
 
 ```math
-\Pi^{Panier}_{j,k}=\frac{1}{N}\sum_i\Pi_{i,j,k}
+\Pi^{\text{Panier}}_{j,k}=\frac{1}{N}\sum_i\Pi_{i,j,k}
 ```
 
 Les observations sont placées aux dates boursières les plus proches des échéances calendaires trimestrielles ou mensuelles configurées.
@@ -609,7 +609,7 @@ R_j=
 \min(\text{Cap}-100,\Pi^{\text{maturité}}_j),
 R_{\text{nominal}}
 \right]
-\mathbf{1}_{\{\Pi^{\text{maturité}}_j<B_{\text{oxygène}}-100\}}
+\mathbf{1}_{\{\Pi^{\text{maturité}}_j < B_{\text{oxygène}}-100\}}
 ```
 
 avec participation $C$, plafond `cap` et mécanisme d’oxygène.
@@ -691,3 +691,4 @@ Ce script modifie les données distantes : vérifiez les fichiers d’entrée, l
 - **Identifiants :** ne pas committer `.env`, les fichiers d’export ou des secrets Streamlit. Vérifier également les droits de la clé `SUPABASE_KEY` avant d’utiliser le script d’update.
 - **Mise à jour des données :** le chargement de cours et les imports dépendent de noms de tables et de clés de conflit précis. Toute modification du schéma Supabase doit être coordonnée avec `financial_core.py` et `real_update.py`.
 - **Vérifications :** aucun fichier de tests automatisés dédié n’est présent dans le dépôt. Après une modification, lancer l’application et vérifier les écrans concernés avec un accès de test à Supabase.
+ 
